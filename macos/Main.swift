@@ -16,7 +16,11 @@ struct Launcher {
             try testViews()
             return
         }
-        MonitorApp.main()
+        let app = NSApplication.shared
+        let delegate = StatusController()
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 }
 
