@@ -63,7 +63,7 @@ private final class UsagePanel: NSPanel {
             }.store(in: &subscriptions)
         // Measure after SwiftUI has applied the new card heights to the host.
         model.$feedback.combineLatest(model.$listHeight, model.$warning, model.$maxListHeight)
-            .map { _ in () }.merge(with: model.$prefs.map { _ in () })
+            .map { _ in () }.merge(with: model.$prefs.map { _ in () }, model.$readings.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
             .sink { [weak self] _ in
                 if let self, self.panel.isVisible { self.layout() }
@@ -131,6 +131,21 @@ private final class UsagePanel: NSPanel {
     private func layout() {
         guard let button = item.button, let bar = button.window,
               let screen = bar.screen ?? NSScreen.main else { return }
+        // A lazy scroll view may not lay out offscreen cards. Size the short
+        // detailed list directly. Four minimum-height cards already need scrolling.
+        if !model.prefs.compact {
+            let accounts = model.prefs.accounts
+            var height: CGFloat = 16
+            if accounts.count > 3 {
+                height = 600
+            } else {
+                for account in accounts {
+                    let tile = Tile(model: model, account: account).fixedSize()
+                    height += ceil(NSHostingView(rootView: tile).fittingSize.height) + 8
+                }
+            }
+            if model.listHeight != height { model.listHeight = height }
+        }
         let center = bar.convertToScreen(button.convert(button.bounds, to: nil)).midX
         host.invalidateIntrinsicContentSize()
         host.layoutSubtreeIfNeeded()

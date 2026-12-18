@@ -20,11 +20,6 @@ extension Notification.Name {
     static let monitorDragged = Notification.Name("TokenMonitorDragged")
 }
 
-private struct ListHeight: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 struct Dashboard: View {
     @ObservedObject var model: Monitor
     @State private var showRate = false
@@ -139,13 +134,7 @@ struct Dashboard: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(compact ? 114 : 358), spacing: 8), count: columns), spacing: 8) {
                         ForEach(model.prefs.accounts) { account in Tile(model: model, account: account) }
                     }.padding(.vertical, 12).frame(maxWidth: .infinity)
-                    .background(GeometryReader { geo in
-                        Color.clear.preference(key: ListHeight.self, value: compact ? 0 : ceil(geo.size.height))
-                    })
                 }.frame(height: height)
-                .onPreferenceChange(ListHeight.self) { value in
-                    if model.listHeight != value { model.listHeight = value }
-                }
             }
             if let warning = model.warning { Text(warning).font(.caption).foregroundColor(.orange).padding(.horizontal) }
             footer
