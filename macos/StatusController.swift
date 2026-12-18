@@ -61,15 +61,13 @@ private final class UsagePanel: NSPanel {
                 guard let self, !self.positioning, NSEvent.pressedMouseButtons & 1 != 0 else { return }
                 self.rememberPosition()
             }.store(in: &subscriptions)
-        model.$feedback.combineLatest(model.$listHeight, model.$warning).receive(on: RunLoop.main).sink { [weak self] _ in
-            if let self, self.panel.isVisible { self.layout() }
-        }.store(in: &subscriptions)
-        model.$maxListHeight.receive(on: RunLoop.main).sink { [weak self] _ in
-            if let self, self.panel.isVisible { self.layout() }
-        }.store(in: &subscriptions)
-        model.$prefs.receive(on: RunLoop.main).sink { [weak self] _ in
-            if let self, self.panel.isVisible { self.layout() }
-        }.store(in: &subscriptions)
+        // Measure after SwiftUI has applied the new card heights to the host.
+        model.$feedback.combineLatest(model.$listHeight, model.$warning, model.$maxListHeight)
+            .map { _ in () }.merge(with: model.$prefs.map { _ in () })
+            .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                if let self, self.panel.isVisible { self.layout() }
+            }.store(in: &subscriptions)
         model.$editing.receive(on: RunLoop.main).sink { [weak self] account in
             self?.edit(account)
         }.store(in: &subscriptions)
@@ -134,6 +132,8 @@ private final class UsagePanel: NSPanel {
         guard let button = item.button, let bar = button.window,
               let screen = bar.screen ?? NSScreen.main else { return }
         let center = bar.convertToScreen(button.convert(button.bounds, to: nil)).midX
+        host.invalidateIntrinsicContentSize()
+        host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         var area = screen.visibleFrame
         var corner = NSPoint(x: floor(center - size.width/2), y: area.maxY - 5)
@@ -181,6 +181,7 @@ private final class UsagePanel: NSPanel {
     }
 
     private func testPanel() async {
+        setbuf(stdout, nil)
         try? await Task.sleep(nanoseconds: 350_000_000)
         precondition(!panel.isVisible && NSApp.activationPolicy() == .accessory && item.button?.image != nil)
         show()
@@ -212,6 +213,7 @@ private final class UsagePanel: NSPanel {
                                      email: "a-long-email-address-for-a-multi-line-test-account@example.com",
                                      error: String(repeating: "A long message with troubleshooting instructions. ", count: 5))
         try? await Task.sleep(nanoseconds: 450_000_000)
+        print("Wrapped list \(model.listHeight), host \(host.fittingSize), frame \(panel.frame.size)")
         precondition(model.listHeight > 348 && panel.frame.height >= min(model.listHeight, model.maxListHeight) + 89)
         print("PASS wrapped messages increase the height of the panel")
         model.editing = Account()
