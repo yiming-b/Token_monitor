@@ -24,6 +24,7 @@ struct Command {
         url = URL(fileURLWithPath: path)
         if !account.path.isEmpty { env[source.key] = account.path }
         if source == .claude {
+            env.removeValue(forKey: "CLAUDE_CODE_OAUTH_TOKEN")
             var session = ["ANTHROPIC_BASE_URL": "https://api.anthropic.com"]
             for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_MODEL",
                         "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
@@ -62,8 +63,8 @@ struct Command {
         return item
     }
 
-    func signIn(_ source: Source) throws {
-        let p = try launch(source == .codex ? ["login"] : ["auth","login","--claudeai"], timeout: 240)
+    func signInCodex() throws {
+        let p = try launch(["login"], timeout: 240)
         p.waitUntilExit()
         if p.terminationStatus != 0 { throw Problem("Sign-in did not finish. Check your CLI version and try again.") }
     }
@@ -74,14 +75,23 @@ struct Command {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         guard let result = try? decode(data), result["loggedIn"] as? Bool == true else { throw Problem("Sign in to Claude Code.") }
+        if let expected = environment["CLAUDE_CONFIG_DIR"], let actual = result["configDirectory"] as? String,
+           URL(fileURLWithPath: expected).standardizedFileURL.path != URL(fileURLWithPath: actual).standardizedFileURL.path {
+            throw Problem("Claude opened a different profile. Check your Claude Code version.")
+        }
+        guard result["authMethod"] as? String == "claude.ai", result["apiProvider"] as? String == "firstParty" else {
+            throw Problem("Use a Claude subscription login to track usage.")
+        }
         return result
     }
 
-    func openClaude(_ account: Account) throws {
-        let script = storage.appendingPathComponent("Claude-\(account.id).command")
-        var args = ["/usr/bin/env", "-u", "CLAUDE_CONFIG_DIR", "PATH=" + environment["PATH"]!]
-        if !account.path.isEmpty { args.append("CLAUDE_CONFIG_DIR=" + account.path) }
+    func openClaude(_ account: Account, login: Bool = false) throws {
+        let script = storage.appendingPathComponent("Claude-\(account.id)-\(login ? "login" : "open").command")
+        var args = ["/usr/bin/env", "-u", "CLAUDE_CONFIG_DIR", "-u", "CLAUDE_CODE_OAUTH_TOKEN",
+                    "-u", "ANTHROPIC_AUTH_TOKEN", "-u", "ANTHROPIC_API_KEY", "PATH=" + environment["PATH"]!]
+        if let path = environment["CLAUDE_CONFIG_DIR"] { args.append("CLAUDE_CONFIG_DIR=" + path) }
         args += [url.path] + options
+        if login { args += ["auth", "login", "--claudeai"] }
         try fm.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let text = "#!/bin/sh\ncd " + quote(workspace.path) + " || exit 1\nexec " + args.map(quote).joined(separator: " ") + "\n"
         try text.write(to: script, atomically: true, encoding: .utf8)
@@ -144,6 +154,7 @@ final class Provider {
     let queue = DispatchQueue(label: "TokenMonitor.usage", qos: .utility)
     private var rpc: RPC?
     private var identity = Object()
+    private var identityError: String?
     private var checked = Date.distantPast
     func read(_ account: Account, force: Bool) throws -> Reading {
         if account.source == .codex {
@@ -153,7 +164,8 @@ final class Provider {
             } catch { rpc = nil; throw error }
         }
         if account.source == .claude && (force || checked.timeIntervalSinceNow < -60) {
-            identity = (try? Command(account).identity()) ?? [:]
+            do { identity = try Command(account).identity(); identityError = nil }
+            catch { identity = [:]; identityError = error.localizedDescription }
             checked = Date()
         }
         var reading = Reading()
@@ -168,9 +180,7 @@ final class Provider {
         if account.source == .claude {
             reading.email = identity["email"] as? String ?? ""
             reading.tier = identity["subscriptionType"] as? String ?? ""
-            if let method = identity["authMethod"] as? String, method != "claude.ai" {
-                reading.error = "Use a Claude subscription login to track usage."
-            }
+            if let identityError { reading.error = identityError }
         }
         return reading
     }

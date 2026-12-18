@@ -10,6 +10,7 @@ struct Editor: View {
     @State private var confirmRemove = false
     @State private var confirmConnect = false
     @State private var signedIn = false
+    @State private var checkingClaude = false
     @State private var existing = true
     let isNew: Bool
     init(model: Monitor, original: Account) {
@@ -47,11 +48,21 @@ struct Editor: View {
         }
         let selected = account
         error = ""
+        if selected.source == .claude && !checkingClaude {
+            attempt {
+                try fm.createDirectory(at: selected.location, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try Command(selected).openClaude(selected, login: true)
+                checkingClaude = true
+            }
+            return
+        }
         working = true
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
                 try fm.createDirectory(at: selected.location, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                try Command(selected).signIn(selected.source)
+                let command = try Command(selected)
+                if selected.source == .claude { _ = try command.identity() }
+                else { try command.signInCodex() }
             }
             DispatchQueue.main.async {
                 working = false
@@ -80,6 +91,7 @@ struct Editor: View {
                 }.pickerStyle(.segmented).labelsHidden().onChange(of: existing) { _ in
                     account.path = ""
                     signedIn = false
+                    checkingClaude = false
                     error = ""
                 }
             }
@@ -88,7 +100,11 @@ struct Editor: View {
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 if isNew { Text("Your browser will open. Sign in, then return here to save. Your other logins stay separate.").font(.callout) }
-                Button(working ? "Waiting for browser…" : signedIn ? "Signed in ✓" : "Sign in with \(account.source == .codex ? "ChatGPT" : "Claude")") { signIn() }
+                if checkingClaude && !signedIn {
+                    Text("Finish signing in through Terminal and your browser, then check the login here.").font(.callout)
+                    Button("Restart sign-in") { checkingClaude = false; signIn() }
+                }
+                Button(working ? "Signing in…" : signedIn ? "Signed in ✓" : checkingClaude ? "Check login" : "Sign in with \(account.source == .codex ? "ChatGPT" : "Claude")") { signIn() }
                     .disabled(signedIn || working)
             }
             if account.source == .claude && canSave {
@@ -124,6 +140,7 @@ struct Editor: View {
                     existing = !duplicate || source.isFile
                     connected = false
                     signedIn = false
+                    checkingClaude = false
                     error = ""
                 }
             } else { Text(account.source.rawValue).foregroundStyle(.secondary) }

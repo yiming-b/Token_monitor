@@ -34,6 +34,7 @@ codesign --verify --deep --strict "$installed"
 exe="$installed/Contents/MacOS/TokenMonitor"
 lipo "$exe" -verify_arch arm64 x86_64
 "$exe" --self-test
+"$exe" --test-window
 mkdir -p "$tmp/profile"
 echo '{"rate_limits":{"five_hour":{"used_percentage":17}},"ignored":"private"}' | "$exe" --claude-status "$tmp/profile"
 grep -q five_hour "$tmp/profile/token-monitor.json"

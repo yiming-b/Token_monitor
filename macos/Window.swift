@@ -121,10 +121,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct MonitorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    @StateObject private var model = Monitor()
+    @StateObject private var model = Monitor(preview: CommandLine.arguments.contains("--test-window"))
     var body: some Scene {
         Window("Token Monitor", id: "monitor") {
-            Dashboard(model: model).onAppear { model.refresh(force: true) }
+            Dashboard(model: model).onAppear {
+                if CommandLine.arguments.contains("--test-window") {
+                    model.prefs.accounts = [Account(), Account(source: .claude), Account()]
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.title == "Token Monitor" })
+                        else { exit(2) }
+                        let height = window.frame.height
+                        model.prefs.compact = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                            print("Mac window heights \(height) and \(window.frame.height)")
+                            exit(window.frame.height < height && window.frame.height >= 200 ? 0 : 3)
+                        }
+                    }
+                } else { model.refresh(force: true) }
+            }
         }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
     }
 }
