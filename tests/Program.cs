@@ -230,17 +230,26 @@ static class Tests
             encoder.Save(stream);
         }
         SavePreview("preview");
+        var title = Descendants(root).OfType<System.Windows.Controls.TextBlock>().First(t => t.Text == "Token Monitor");
+        var banner = Descendants(root).OfType<System.Windows.Controls.Border>().Last(b => Descendants(b).Contains(title));
+        var fullHeight = banner.ActualHeight;
+        bool NamesVisible() => cards.All(c => Descendants(c).OfType<System.Windows.Controls.TextBlock>()
+            .Any(t => t.Text == c.DisplayName && t.Visibility == Visibility.Visible));
         window.SetCompact(true, false);
         foreach (var theme in Enum.GetValues<WindowTheme>())
         {
             Themes.Apply(theme);
             SavePreview($"compact-{theme}");
+            Check(banner.ActualHeight < fullHeight && cards.All(c => !Descendants(c)
+                .OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text == c.DisplayName && t.Visibility == Visibility.Visible)),
+                "compact banner and no visible names");
             Check(cards.All(c => Math.Abs(c.ActualHeight - c.ActualWidth) < .1 && c.ActualWidth is > 100 and < 125),
                 $"square compact cards in {theme}");
         }
         window.SetCompact(false, false);
         Themes.Apply(WindowTheme.Midnight);
         SavePreview("detailed-dark");
+        Check(NamesVisible() && banner.ActualHeight == fullHeight, "detailed view restores names and banner");
         Themes.Apply(WindowTheme.Light);
     }
 

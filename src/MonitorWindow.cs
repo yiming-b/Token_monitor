@@ -12,6 +12,7 @@ namespace TokenMonitor;
 sealed class MonitorWindow : Window
 {
     readonly Settings settings;
+    readonly Border header;
     readonly TextBlock status = Text("Ready", 12, Muted);
     readonly TextBlock rate = Text("", 13, Muted, true);
     readonly TextBlock snapshotTime = Text("", 12, Ink, true);
@@ -107,7 +108,7 @@ sealed class MonitorWindow : Window
             Icon("\uE8BB", "Close", Close, White));
         foreach (var action in actions.Children.OfType<Button>().Skip(1)) action.Width = action.Height = 30;
         var title = Row(Logo(), Text(Title, 15, White, true));
-        var header = Box(Pair(title, actions), Navy, 0, new Thickness(14, 9, 8, 9));
+        header = Box(Pair(title, actions), Navy, 0, new Thickness(14, 9, 8, 9));
         header.CornerRadius = new CornerRadius(15, 15, 0, 0);
         header.MouseLeftButtonDown += (_, e) =>
         {
@@ -184,6 +185,7 @@ sealed class MonitorWindow : Window
     {
         Drag.Cancel();
         settings.Compact = compact;
+        header.Padding = new Thickness(14, compact ? 2 : 9, 8, compact ? 2 : 9);
         cards.SetView(compact);
         view.Content = Glyph(compact ? "\uE8FD" : "\uE80A", 15, White);
         var tip = compact ? "Detailed view" : "Compact view";
@@ -204,7 +206,10 @@ sealed class MonitorWindow : Window
         settings.Left = RestoreBounds.IsEmpty ? Left : RestoreBounds.Left;
         settings.Top = RestoreBounds.IsEmpty ? Top : RestoreBounds.Top;
         try { settings.Save(settingsPath); }
-        catch { MessageBox.Show($"Could not save settings to {settingsPath}.", Title); }
+        catch when (settingsPath == Settings.FileName)
+        {
+            MessageBox.Show($"Could not save settings to {settingsPath}.", Title);
+        }
     }
 
     void Rebuild()

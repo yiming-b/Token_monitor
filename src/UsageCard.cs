@@ -94,27 +94,25 @@ sealed class UsageCard : Border
         Cursor = value ? System.Windows.Input.Cursors.SizeAll : System.Windows.Input.Cursors.SizeNS;
         Padding = value ? new Thickness(9, 7, 9, 7) : new Thickness(15, 13, 15, 14);
         Margin = value ? new Thickness(4) : new Thickness(0, 0, 0, 10);
-        badge.Width = badge.Height = value ? 25 : 38;
+        badge.Width = badge.Height = value ? 30 : 38;
         badge.Margin = new Thickness(0, 0, value ? 4 : 10, 0);
         pencil.Width = pencil.Height = value ? 24 : 32;
         Grid.SetRowSpan(pencil, value ? 1 : 2);
         Grid.SetRowSpan(badge, value ? 1 : 2);
-        Grid.SetRow(name, value ? 1 : 0);
-        Grid.SetColumn(name, value ? 0 : 1);
-        Grid.SetColumnSpan(name, value ? 3 : 1);
-        name.FontSize = value ? 12 : 16;
+        name.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumn(name, 1);
+        name.FontSize = 16;
         note.FontSize = value ? 11 : 12;
         note.Margin = new Thickness(0, value ? 5 : 9, 0, 0);
-        name.Margin = new Thickness(0, value ? 2 : 0, 0, 0);
         Grid.SetRow(provider, value ? 0 : 1);
         Grid.SetColumnSpan(provider, value ? 2 : 1);
         provider.FontSize = value ? 11 : 12;
         provider.TextAlignment = value ? TextAlignment.Right : TextAlignment.Left;
-        meters.Margin = new Thickness(0, value ? 4 : 14, 0, 0);
+        meters.Margin = new Thickness(0, value ? 7 : 14, 0, 0);
         Grid.SetColumn(second, value ? 0 : 2);
         Grid.SetColumnSpan(second, value ? 3 : 1);
         Grid.SetRow(second, value ? 1 : 0);
-        second.Margin = new Thickness(0, value ? 3 : 0, 0, 0);
+        second.Margin = new Thickness(0, value ? 5 : 0, 0, 0);
         if (launcher != null)
         {
             launcher.Content = value ? Text("Open Claude", 11, Blue, true) : fullLauncher;
@@ -197,7 +195,7 @@ sealed class UsageCard : Border
         {
             label.Text = compact ? quota.ShortLabel : quota.Label;
             label.FontSize = compact ? 11 : 13;
-            value.FontSize = compact ? (single ? 18 : 12) : 19;
+            value.FontSize = compact ? (single ? 18 : 14) : 19;
             track.Height = compact ? (single ? 6 : 4) : 7;
             track.Margin = compact ? new Thickness(0, single ? 4 : 1, 0, 0) : new Thickness(0, 6, 0, 6);
             reset.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;

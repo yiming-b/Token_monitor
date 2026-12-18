@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/TokenMonitor.csproj)
+app="out/stage/Token Monitor.app"
+bin="$app/Contents/MacOS/TokenMonitor"
+res="$app/Contents/Resources"
+pkg="out/TokenMonitor-$version-macos-universal.pkg"
+mkdir -p "$res" "$(dirname "$bin")"
+cp src/Assets/* "$res/"
+sed "s/VERSION_NUMBER/$version/g" macos/Info.plist > "$app/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist"
+# The Windows icon contains a single PNG after the ICO header.
+dd if=src/TokenMonitor.ico of=out/logo.png bs=1 skip=22 2>/dev/null
+mkdir -p out/Monitor.iconset
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" out/logo.png --out "out/Monitor.iconset/icon_${size}x$size.png" >/dev/null
+  sips -z "$((size*2))" "$((size*2))" out/logo.png --out "out/Monitor.iconset/icon_${size}x$size@2x.png" >/dev/null
+done
+iconutil -c icns out/Monitor.iconset -o "$res/Monitor.icns"
+for arch in arm64 x86_64; do
+  xcrun --sdk macosx swiftc -parse-as-library -swift-version 5 -target "$arch-apple-macos13.0" -O macos/*.swift -o "out/$arch"
+done
+lipo -create out/arm64 out/x86_64 -output "$bin"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+pkgbuild --analyze --root out/stage out/components.plist
+plutil -replace 0.BundleIsRelocatable -bool NO out/components.plist
+pkgbuild --root out/stage --component-plist out/components.plist --identifier com.yiming-b.TokenMonitor --version "$version" --install-location /Applications "$pkg"
+tmp=$(mktemp -d)
+pkgutil --expand-full "$pkg" "$tmp/check"
+installed="$tmp/check/Payload/Token Monitor.app"
+codesign --verify --deep --strict "$installed"
+exe="$installed/Contents/MacOS/TokenMonitor"
+lipo "$exe" -verify_arch arm64 x86_64
+"$exe" --self-test
+mkdir -p "$tmp/profile"
+echo '{"rate_limits":{"five_hour":{"used_percentage":17}},"ignored":"private"}' | "$exe" --claude-status "$tmp/profile"
+grep -q five_hour "$tmp/profile/token-monitor.json"
+! grep -q private "$tmp/profile/token-monitor.json"
+shasum -a 256 "$pkg" | tee "$pkg.sha256"
