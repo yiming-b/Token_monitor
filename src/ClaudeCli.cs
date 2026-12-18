@@ -63,7 +63,10 @@ sealed class ClaudeCli : IClaudeLogin
         status.TryGetProperty("authMethod", out var method) && method.GetString() == "claude.ai" &&
         status.TryGetProperty("apiProvider", out var provider) && provider.GetString() == "firstParty";
 
-    public async Task<bool> SignedIn(string profile, CancellationToken token)
+    public async Task<bool> SignedIn(string profile, CancellationToken token) =>
+        await ProfileAsync(profile, token) != null;
+
+    public static async Task<LoginInfo?> ProfileAsync(string profile, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
@@ -80,7 +83,8 @@ sealed class ClaudeCli : IClaudeLogin
                 !StringComparer.OrdinalIgnoreCase.Equals(Path.TrimEndingDirectorySeparator(actual.GetString() ?? ""),
                     Path.TrimEndingDirectorySeparator(profile)))
                 throw new UsageException("Claude Code opened a different profile. Update Claude Code and try again.");
-            return check.ExitCode == 0 && UsesSubscription(root);
+            return check.ExitCode == 0 && UsesSubscription(root)
+                ? LoginInfo.Read(root, "subscriptionType") : null;
         }
         finally { if (!check.HasExited) check.Kill(); }
     }

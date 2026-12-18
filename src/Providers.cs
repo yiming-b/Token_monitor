@@ -7,20 +7,37 @@ namespace TokenMonitor;
 
 interface IUsageReader : IDisposable
 {
+    LoginInfo? Identity { get; }
     Task<Usage> ReadAsync(CancellationToken cancellation);
 
-    static IUsageReader For(Account account) => account.Source switch
+    static IUsageReader For(Account account, bool lookupClaude = true) => account.Source switch
     {
         Source.Codex => new CodexReader(account),
+        Source.Claude when lookupClaude => new SnapshotReader(account, ClaudeCli.ProfileAsync),
         _ => new SnapshotReader(account)
     };
 }
 
-sealed class SnapshotReader(Account account) : IUsageReader
+sealed class SnapshotReader(Account account,
+    Func<string, CancellationToken, Task<LoginInfo?>>? profile = null) : IUsageReader
 {
+    public LoginInfo? Identity { get; private set; }
+    DateTimeOffset nextLookup;
+
     public async Task<Usage> ReadAsync(CancellationToken cancellation)
     {
         var claude = account.Source == Source.Claude;
+        // A one-second snapshot interval shouldn't launch the CLI every second.
+        if (profile != null && DateTimeOffset.UtcNow >= nextLookup)
+        {
+            nextLookup = DateTimeOffset.UtcNow.AddMinutes(5);
+            try { Identity = await profile(account.Path, cancellation); }
+            catch (Exception) when (!cancellation.IsCancellationRequested)
+            {
+                // A local snapshot remains usable if the CLI is temporarily unavailable.
+                nextLookup = DateTimeOffset.UtcNow.AddMinutes(1);
+            }
+        }
         var path = claude ? ClaudeStatus.Snapshot(account.Location) : account.Location;
         if (!File.Exists(path))
         {
@@ -31,7 +48,8 @@ sealed class SnapshotReader(Account account) : IUsageReader
         }
         var observed = File.GetLastWriteTimeUtc(path);
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellation));
-        var usage = Usage.FromSnapshot(doc.RootElement, observed);
+        if (!claude) Identity = LoginInfo.Read(doc.RootElement, "subscription_tier");
+        var usage = claude ? Usage.FromSnapshot(doc.RootElement, observed) : Usage.FromFile(doc.RootElement, observed);
         if (usage.Windows.Count == 0)
             throw new UsageException("No 5-hour or weekly data in snapshot.");
         return usage;
@@ -44,6 +62,7 @@ sealed class SnapshotReader(Account account) : IUsageReader
 // rateLimits/read call does not start a thread or send a prompt.
 sealed class CodexReader(Account account) : IUsageReader
 {
+    public LoginInfo? Identity { get; private set; }
     Process? server;
     int sequence;
     static readonly Lazy<string?> Binary = new(Locate);
@@ -151,11 +170,19 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.4.0"
+                        version = "0.5.0"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);
             }
+            // Read the active login from this profile's existing app server, never from auth.json.
+            try
+            {
+                var result = await Request("account/read", new { refreshToken = false }, token);
+                Identity = result.TryGetProperty("account", out var user) && user.ValueKind == JsonValueKind.Object
+                    ? LoginInfo.Read(user, "planType") : null;
+            }
+            catch (UsageException) { Identity = null; }
             return Usage.FromCodex(await Request("account/rateLimits/read", null, token));
         }
         catch

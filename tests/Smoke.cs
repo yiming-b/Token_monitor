@@ -16,7 +16,7 @@ static class Smoke
         void Write(int used) => File.WriteAllText(data, System.Text.Json.JsonSerializer.Serialize(new { five_hour = new { used_percentage = used } }));
         Write(12);
         var settings = new Settings { Seconds = null, Accounts = [new Account(Source.File, "Sample", data)] };
-        var window = new MonitorWindow(settings, path) { Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
+        var window = new MonitorWindow(settings, path, lookupClaude: false) { Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
         try
         {
@@ -55,7 +55,7 @@ static class Smoke
                 Preview(dialog, "providers");
                 Click(dialog, "Claude Code");
                 dialog.UpdateLayout();
-                if (Find<TextBox>(dialog).First().Text != "ClaudeCode_1") throw new Exception("Missing suggested name");
+                if (Find<TextBox>(dialog).First().Text != "") throw new Exception("Expected automatic email by default");
                 Preview(dialog, "claude");
                 Click(dialog, "Back to providers");
                 dialog.UpdateLayout();
@@ -86,7 +86,31 @@ static class Smoke
                 Wait(() => !dialog.IsVisible);
             });
             Wait(() => HasText(window, "Local_1"));
+            File.WriteAllText(second, """
+                {"email":"reader@example.com","subscription_tier":"pro",
+                 "windows":[{"duration_minutes":1440,"used_percentage":21}]}
+                """);
+            Click(window, "Refresh now (F5)");
+            Wait(() => HasText(window, "reader@example.com") && HasText(window, "Local JSON · Pro") &&
+                HasText(window, "Daily") && HasText(window, "79%"));
+            WithDialog(window, "Edit reader@example.com", dialog =>
+            {
+                Find<TextBox>(dialog).First().Text = "Personal";
+                Find<ComboBox>(dialog).Single().Text = "Family";
+                Click(dialog, "Save changes");
+            });
+            Wait(() => HasText(window, "Personal") && HasText(window, "Local JSON · Family"));
+            WithDialog(window, "Edit Personal", dialog =>
+            {
+                Find<TextBox>(dialog).First().Clear();
+                Find<ComboBox>(dialog).Single().Text = "";
+                Click(dialog, "Save changes");
+            });
+            Wait(() => HasText(window, "reader@example.com") && HasText(window, "Local JSON · Pro"));
+            if (File.ReadAllText(path).Contains("reader@example.com")) throw new Exception("Detected email persisted");
+            Console.WriteLine("PASS automatic names, tier override, restore and metadata privacy");
             TestClaude(window, folder, settings);
+            TestOrder(window, path, settings);
         }
         catch { Console.WriteLine(string.Join(" | ", Find<TextBlock>(window).Select(b => b.Text))); throw; }
         finally { window.Close(); }
@@ -94,6 +118,29 @@ static class Smoke
         if (saved.Seconds != null || saved.Accounts.Count != 4 || saved.Accounts[0].Name != "Changed")
             throw new Exception("Settings failed to save");
         Console.WriteLine("PASS WPF manual refresh, edit, interval validation, automatic polling and account dialog");
+    }
+
+    static void TestOrder(MonitorWindow window, string path, Settings settings)
+    {
+        window.UpdateLayout();
+        var cards = Find<UsageCard>(window).ToList();
+        var initial = settings.Accounts.ToArray();
+        window.Drag.Begin(cards[0], 30);
+        window.Drag.Move(200);
+        window.Drag.Cancel();
+        if (!settings.Accounts.SequenceEqual(initial)) throw new Exception("Cancelling reordered cards");
+        window.Drag.Begin(cards[0], 30);
+        window.Drag.Move(200);
+        window.Drag.Drop();
+        window.UpdateLayout();
+        if (Settings.Load(path).Accounts[1] != initial[0] || Find<UsageCard>(window).ElementAt(1) != cards[0])
+            throw new Exception("Reordering down failed");
+        window.Drag.Begin(cards[0], 200);
+        window.Drag.Move(30);
+        window.Drag.Drop();
+        if (!Settings.Load(path).Accounts.SequenceEqual(initial) || Find<UsageCard>(window).First() != cards[0])
+            throw new Exception("Reordering up failed");
+        Console.WriteLine("PASS drag preview, cancellation, both directions and saved order");
     }
 
     sealed class TestLogin(bool wait = false) : IClaudeLogin

@@ -30,6 +30,14 @@ static class Tests
             var saved = Settings.Load(config);
             Check(saved.Seconds == null && saved.Pinned && saved.Accounts.SequenceEqual(sample.Accounts),
                 "manual mode, multiple profiles and renamed account persist");
+            Check(saved.Accounts[0].DisplayName("test@example.com") == "Research" &&
+                saved.Accounts[1].DisplayName("test@example.com") == "test@example.com" &&
+                new Account(Source.Codex, "ChatGPT_2").DisplayName("second@example.com") == "second@example.com",
+                "legacy numbered names use login and custom labels survive");
+            Check(new Account(Source.Claude, "ClaudeCode_1", AutomaticName: false, Tier: "Max 5x")
+                .Subtitle("team") == "Claude Code · Max 5x" &&
+                sample.Accounts[0].Subtitle("edu_plus") == "ChatGPT · Codex · Edu Plus",
+                "manual and automatic tier labels");
             Check(new Account(Source.Codex, "Other", path + "\\").SameProfile(new(Source.Codex, "One", path))
                 && !sample.Accounts[0].SameProfile(sample.Accounts[1]), "duplicate profile detection");
 
@@ -100,8 +108,8 @@ static class Tests
             if (args.Contains("--live"))
             {
                 var claude = new ClaudeCli();
-                var isConnected = claude.SignedIn("", default).GetAwaiter().GetResult();
-                Console.WriteLine($"Claude Code login detected: {isConnected}");
+                var profile = ClaudeCli.ProfileAsync("", default).GetAwaiter().GetResult();
+                Console.WriteLine($"Claude login present: {profile?.Login != null}, tier: {profile?.Tier}");
                 var empty = Directory.CreateDirectory(Path.Combine(path, "empty-claude")).FullName;
                 Check(!claude.SignedIn(empty, default).GetAwaiter().GetResult(), "separate Claude account starts signed out");
                 var auth = ClaudeCli.Command(empty, true, "auth", "login", "--claudeai");
@@ -133,12 +141,16 @@ static class Tests
                         using var liveReader = IUsageReader.For(card);
                         var reading = liveReader.ReadAsync(default).GetAwaiter().GetResult();
                         Check(reading.FiveHour != null || reading.Weekly != null, "installed Claude card reads real usage");
+                        Check(liveReader.Identity is { Login.Length: > 0, Tier.Length: > 0 },
+                            "installed Claude login and tier are available");
                     }
                     if (args.Contains("--profiles"))
                         foreach (var card in existing.Accounts.Where(a => a.Source == Source.Codex && a.Path.Length > 0))
                         {
                             using var extraReader = IUsageReader.For(card);
                             var reading = extraReader.ReadAsync(default).GetAwaiter().GetResult();
+                            Check(extraReader.Identity is { Login.Length: > 0, Tier.Length: > 0 },
+                                "additional Codex profile has login and tier");
                             Check(reading.Windows.Count > 0, "separate Codex profile reads live " +
                                 string.Join(" + ", reading.Windows.Select(w => $"{w.Label} ({w.Display})")));
                         }
@@ -147,6 +159,7 @@ static class Tests
                 for (int i = 1; i <= 2; i++)
                 {
                     var live = reader.ReadAsync(default).GetAwaiter().GetResult();
+                    Check(reader.Identity is { Login.Length: > 0, Tier.Length: > 0 }, "default Codex profile has login and tier");
                     Check(live.Windows.Count > 0, $"live Codex refresh {i} " +
                         string.Join(" + ", live.Windows.Select(w => w.Label)));
                 }
@@ -182,11 +195,21 @@ static class Tests
         Layout();
         var cards = Descendants(root).OfType<UsageCard>().ToList();
         Check(cards.Count == 3, "three account cards visible");
-        cards[0].Render(new([new(300, 86, now.AddMinutes(125)), new(10080, 48, now.AddHours(84))], now, "edu_plus"), null);
-        cards[1].Render(new([new(300, 19, now.AddMinutes(39)), new(10080, 8, now.AddHours(12))], now), null);
-        cards[2].Render(new([new(43200, 100, now.AddDays(29).AddHours(20))], now, "free"), null);
+        cards[0].Render(new([new(300, 86, now.AddMinutes(125)), new(10080, 48, now.AddHours(84))], now, "edu_plus"), null,
+            new("alex@campus.example", "edu_plus"));
+        cards[1].Render(new([new(300, 19, now.AddMinutes(39)), new(10080, 8, now.AddHours(12))], now), null,
+            new("alex@studio.example", "team"));
+        cards[2].Render(new([new(43200, 100, now.AddDays(29).AddHours(20))], now, "free"), null,
+            new("alex@example.com", "free"));
+        window.UpdateSnapshot();
         Layout();
         Layout();
+        Check(cards.All(card => Descendants(card).OfType<System.Windows.Controls.Button>()
+            .Any(b => b.Opacity == 0 && !b.IsHitTestVisible)), "edit pencils hidden while idle");
+        Check(cards[1].DisplayName == "alex@studio.example" && cards[1].DetectedTier == "team" &&
+            !Descendants(cards[1]).OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text.Contains("Snapshot")) &&
+            Descendants(root).OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text == "Snapshot"),
+            "Claude identity on card, timestamp in footer");
         Check(Descendants(cards[1]).OfType<System.Windows.Controls.Button>()
             .All(b => b.Visibility != Visibility.Visible || b.ToolTip?.ToString()?.Contains("/usage") != true),
             "Claude launcher hidden after a reading");

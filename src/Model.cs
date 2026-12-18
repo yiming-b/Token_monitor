@@ -5,8 +5,34 @@ namespace TokenMonitor;
 
 enum Source { Codex, Claude, File, Gemini }
 
-record Account(Source Source, string Name, string Path = "", string? Photo = null)
+record Account(Source Source, string Name, string Path = "", string? Photo = null,
+    bool? AutomaticName = null, string? Tier = null)
 {
+    public static string Prefix(Source source) => source switch
+    {
+        Source.Codex => "ChatGPT",
+        Source.Claude => "ClaudeCode",
+        Source.Gemini => "Gemini",
+        _ => "Local"
+    };
+
+    // Settings before 0.5 saved a numbered placeholder for unnamed accounts.
+    [JsonIgnore]
+    public bool UsesLogin => AutomaticName ?? System.Text.RegularExpressions.Regex.IsMatch(
+        Name, $"^{Prefix(Source)}_[1-9][0-9]*$");
+
+    public string DisplayName(string? login) =>
+        UsesLogin && !string.IsNullOrWhiteSpace(login) ? login.Trim() : Name;
+
+    public string Subtitle(string? plan)
+    {
+        if (!string.IsNullOrWhiteSpace(Tier)) return $"{Label} · {Tier}";
+        if (string.IsNullOrWhiteSpace(plan) || plan is "unknown" or "other") return Label;
+        var words = plan.Trim().Replace('_', ' ').Replace('-', ' ');
+        var tier = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(words);
+        return $"{Label} · {tier}";
+    }
+
     [JsonIgnore]
     public bool IsFile => Source is Source.File or Source.Gemini;
     [JsonIgnore]
@@ -34,6 +60,24 @@ record Account(Source Source, string Name, string Path = "", string? Photo = nul
     public bool SameProfile(Account other) => (Source == other.Source || (IsFile && other.IsFile)) &&
         StringComparer.OrdinalIgnoreCase.Equals(System.IO.Path.TrimEndingDirectorySeparator(Location),
             System.IO.Path.TrimEndingDirectorySeparator(other.Location));
+}
+
+// Provider metadata stays in memory. Only user-supplied overrides are saved.
+record LoginInfo(string? Login, string? Tier)
+{
+    public static LoginInfo Read(JsonElement root, string tierKey)
+    {
+        string? Field(string key) => root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String &&
+            field.GetString()?.Trim() is { Length: > 0 } value ? value : null;
+        var tier = Field(tierKey) ?? Field("tier") ?? Field("plan");
+        if (tierKey == "subscriptionType" && tier is null or "unknown" or "other" or "max")
+        {
+            var detail = Field("planTier");
+            if (detail is not (null or "other" or "unknown")) tier = detail;
+        }
+        return new(Field("email") ?? Field("display_name") ?? Field("name"), tier);
+    }
 }
 
 record Settings
@@ -153,6 +197,25 @@ record Usage(IReadOnlyList<Quota> Windows, DateTimeOffset Observed, string? Plan
                 w.ValueKind == JsonValueKind.Object &&
                 Parse(w, minutes, "used_percentage", "resets_at") is { } quota) windows.Add(quota);
         }
+        return new(windows, observed);
+    }
+
+    public static Usage FromFile(JsonElement root, DateTimeOffset observed)
+    {
+        if (!root.TryGetProperty("windows", out var array)) return FromSnapshot(root, observed);
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() is < 1 or > 2)
+            throw new UsageException("Include one or two usage windows in the file.");
+        var windows = new List<Quota>(2);
+        foreach (var window in array.EnumerateArray())
+        {
+            if (window.ValueKind != JsonValueKind.Object ||
+                !window.TryGetProperty("duration_minutes", out var duration) ||
+                duration.ValueKind != JsonValueKind.Number || !duration.TryGetInt32(out int minutes) || minutes <= 0 ||
+                Parse(window, minutes, "used_percentage", "resets_at") is not { } quota)
+                throw new UsageException("Check each window’s duration_minutes and used_percentage.");
+            windows.Add(quota);
+        }
+        windows.Sort((a, b) => a.Minutes.CompareTo(b.Minutes));
         return new(windows, observed);
     }
 

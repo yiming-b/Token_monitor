@@ -18,7 +18,8 @@ sealed partial class Editor
         return hint;
     }
 
-    public bool Edit(IReadOnlyList<Account> accounts, Account? original)
+    public bool Edit(IReadOnlyList<Account> accounts, Account? original,
+        IReadOnlyDictionary<Account, string>? displayNames = null, string? detectedTier = null)
     {
         Width = 456;
         MaxHeight = SystemParameters.WorkArea.Height - 32;
@@ -34,6 +35,7 @@ sealed partial class Editor
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
         var others = accounts.Where(a => a != original).ToList();
+        string Display(Account a) => displayNames?.GetValueOrDefault(a) ?? a.Name;
         var add = original == null;
         Account? Existing(Source type) => others.FirstOrDefault(a => a.SameProfile(new Account(type, "")));
         if (original == null) Picker();
@@ -83,16 +85,24 @@ sealed partial class Editor
             var file = type is Source.File or Source.Gemini;
             var claude = type == Source.Claude;
             var existing = Existing(type);
-            var prefix = type switch
-            {
-                Source.Codex => "ChatGPT",
-                Source.Claude => "ClaudeCode",
-                Source.Gemini => "Gemini",
-                _ => "Local"
-            };
+            var prefix = Account.Prefix(type);
             var suggested = Enumerable.Range(1, accounts.Count + 1).Select(i => $"{prefix}_{i}")
                 .First(n => !accounts.Any(a => a.Name.Equals(n, StringComparison.OrdinalIgnoreCase)));
-            var name = new TextBox { Text = original?.Name ?? suggested, MaxLength = 48 };
+            var name = new TextBox { Text = original is { UsesLogin: false } ? original.Name : "", MaxLength = 128 };
+            var tier = new ComboBox
+            {
+                IsEditable = true,
+                IsTextSearchEnabled = false,
+                ItemsSource = type switch
+                {
+                    Source.Codex => new[] { "Free", "Go", "Plus", "Pro", "Business", "Enterprise", "Edu", "Edu Plus" },
+                    Source.Claude => new[] { "Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise" },
+                    Source.Gemini => new[] { "Free", "Google AI Plus", "Google AI Pro", "Google AI Ultra" },
+                    _ => new[] { "Free", "Plus", "Pro", "Team", "Enterprise" }
+                },
+                Text = original?.Tier ?? "",
+                Padding = new Thickness(6)
+            };
             var photo = original?.Photo;
             var title = Text(type switch
             {
@@ -108,7 +118,10 @@ sealed partial class Editor
             body.Children.Add(Pair(Row(logo, title), back));
             var state = Hint("");
             if (add && !file) body.Children.Add(state);
-            Field("Display name", name);
+            Field("Display name (optional)", name);
+            body.Children.Add(Hint(original is { UsesLogin: true } && Display(original) != original.Name
+                ? $"Leave blank to use {Display(original)}."
+                : file ? "Leave blank to use the name in the file." : "Leave blank to use the sign-in email."));
             var photoPanel = new StackPanel();
             var reset = Button("Reset icon", "Restore provider logo", () => { });
             void UpdatePhoto()
@@ -154,6 +167,16 @@ sealed partial class Editor
             var location = Pair(path, browse);
             location.Margin = new Thickness(0, 5, 0, 0);
             var advanced = new StackPanel();
+            var planOptions = new StackPanel { Margin = new Thickness(0, 8, 0, 3) };
+            var tierLabel = Text("Subscription tier (optional)", 13, Muted, true);
+            tierLabel.Margin = new Thickness(0, 0, 0, 5);
+            planOptions.Children.Add(tierLabel);
+            planOptions.Children.Add(tier);
+            planOptions.Children.Add(Hint("Clear to detect automatically" +
+                (string.IsNullOrWhiteSpace(detectedTier) ? "." : $" ({detectedTier}).") +
+                " This label doesn’t change your limits."));
+            if (file || !add) body.Children.Add(planOptions);
+            else advanced.Children.Add(planOptions);
             var progress = Hint("");
             progress.Visibility = Visibility.Collapsed;
             string? newProfile = null;
@@ -218,7 +241,7 @@ sealed partial class Editor
                         }
                     }
                     if (existing != null)
-                        DefaultAvailable(false, $"This PC’s login is already on your list as {existing.Name}. Sign in through your browser to add another account.");
+                        DefaultAvailable(false, $"This PC’s login is already on your list as {Display(existing)}. Sign in through your browser to add another account.");
                     else if (claude)
                     {
                         DefaultAvailable(false, "Checking for a Claude Code login on this PC…");
@@ -282,7 +305,7 @@ sealed partial class Editor
             {
                 var extra = claude && ClaudeStatus.Connected(original.Location)
                     ? "\nTo stop reporting, turn off usage reporting before removing the card." : "";
-                if (MessageBox.Show(this, $"Remove {original.Name} from the list?{extra}",
+                if (MessageBox.Show(this, $"Remove {Display(original)} from the list?{extra}",
                     "Remove account", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 { Result = null; DialogResult = true; }
             });
@@ -300,8 +323,8 @@ sealed partial class Editor
             async Task Submit(string selected, bool browser, bool requirePath = false)
             {
                 if (busy) return;
-                var label = name.Text.Trim();
-                if (label.Length == 0) { Warn("Enter a display name."); return; }
+                bool automatic = string.IsNullOrWhiteSpace(name.Text);
+                var label = automatic ? (original is { UsesLogin: true } ? original.Name : suggested) : name.Text.Trim();
                 if (others.Any(a => a.Name.Equals(label, StringComparison.OrdinalIgnoreCase)))
                 { Warn("Choose a unique display name."); return; }
                 string folder = selected.Trim().Trim('"');
@@ -313,10 +336,11 @@ sealed partial class Editor
                     { Warn(file ? "Choose a JSON usage file." : "Choose an existing profile folder."); return; }
                     folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
                 }
-                var account = new Account(type, label, folder, photo);
+                var account = new Account(type, label, folder, photo, automatic,
+                    string.IsNullOrWhiteSpace(tier.Text) ? null : tier.Text.Trim());
                 var duplicate = others.FirstOrDefault(a => a.SameProfile(account));
                 if (duplicate != null)
-                { Warn($"Already on your list as {duplicate.Name}."); return; }
+                { Warn($"Already on your list as {Display(duplicate)}."); return; }
                 if (add || original?.Path != folder)
                 {
                     Busy(true);

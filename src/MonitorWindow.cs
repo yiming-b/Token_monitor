@@ -12,21 +12,26 @@ sealed class MonitorWindow : Window
     readonly Settings settings;
     readonly TextBlock status = Text("Refresh now (F5)", 12, Muted);
     readonly TextBlock rate = Text("", 13, Muted, true);
+    readonly TextBlock snapshotTime = Text("", 11, Muted, true);
+    readonly TextBlock snapshotLabel = Text("Snapshot", 11, Muted);
+    readonly StackPanel snapshot = new() { Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly Button pin, refresh;
     readonly StackPanel cards = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly List<Entry> entries = [];
+    internal CardDrag Drag { get; }
+    readonly bool lookupClaude;
     DateTimeOffset next;
     bool closed, busy, pending;
 
-    sealed class Entry(Account account, Action edit) : IDisposable
+    sealed class Entry(Account account, Action edit, bool lookupClaude) : IDisposable
     {
         public readonly UsageCard Card = new(account, edit);
-        readonly IUsageReader reader = IUsageReader.For(account);
+        readonly IUsageReader reader = IUsageReader.For(account, lookupClaude);
         readonly CancellationTokenSource lifetime = new();
         Usage? data;
         string? error;
-        public void Draw() => Card.Render(data, error);
+        public void Draw() => Card.Render(data, error, reader.Identity);
         public async Task Check()
         {
             try
@@ -49,8 +54,9 @@ sealed class MonitorWindow : Window
     }
 
     readonly string settingsPath;
-    public MonitorWindow(Settings settings, string? settingsPath = null)
+    public MonitorWindow(Settings settings, string? settingsPath = null, bool lookupClaude = true)
     {
+        this.lookupClaude = lookupClaude;
         this.settingsPath = settingsPath ?? Settings.FileName;
         this.settings = settings;
         Title = "Token Monitor";
@@ -109,18 +115,26 @@ sealed class MonitorWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         root.Children.Add(scroll);
+        Drag = new CardDrag(scroll, cards, Reorder);
         var add = Button(Row(Glyph("\uE710", 13, White), Text("  Add account", 14, White, true)), "Add account", () => Edit(null));
         add.Background = Color(Blue);
         add.Padding = new Thickness(13, 7, 13, 7);
         add.HorizontalAlignment = HorizontalAlignment.Left;
         var schedule = Button(Row(Glyph("\uE823", 14), rate), "Refresh settings", Schedule);
-        var footer = Pair(add, Row(refresh, schedule));
+        snapshotLabel.HorizontalAlignment = snapshotTime.HorizontalAlignment = HorizontalAlignment.Right;
+        snapshot.Children.Add(snapshotLabel);
+        snapshot.Children.Add(snapshotTime);
+        var footer = Pair(add, Row(snapshot, refresh, schedule));
         footer.Margin = new Thickness(13, 2, 6, 13);
         root.Children.Add(footer);
         UpdateRate();
         Rebuild();
 
-        KeyDown += (_, e) => { if (e.Key == Key.F5) _ = Refresh(); };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F5) _ = Refresh();
+            if (e.Key == Key.Escape) Drag.Cancel();
+        };
         SizeChanged += (_, _) =>
         {
             if (WindowState == WindowState.Normal && Left >= bounds.Left && Left < bounds.Right &&
@@ -131,11 +145,16 @@ sealed class MonitorWindow : Window
         timer.Tick += (_, _) =>
         {
             if (!busy && settings.Seconds != null && DateTimeOffset.UtcNow >= next) _ = Refresh();
-            else if (DateTime.Now.Second % 15 == 0) foreach (var entry in entries) entry.Draw();
+            else if (DateTime.Now.Second % 15 == 0)
+            {
+                foreach (var entry in entries) entry.Draw();
+                UpdateSnapshot();
+            }
         };
         Closing += (_, _) =>
         {
             closed = true;
+            Drag.Cancel();
             timer.Stop();
             foreach (var entry in entries) entry.Dispose();
             Save();
@@ -158,23 +177,55 @@ sealed class MonitorWindow : Window
 
     void Rebuild()
     {
+        Drag.Cancel();
         foreach (var entry in entries) entry.Dispose();
         entries.Clear();
         cards.Children.Clear();
         foreach (var account in settings.Accounts)
         {
-            var entry = new Entry(account, () => Edit(account));
+            var entry = new Entry(account, () => Edit(account), lookupClaude);
             entries.Add(entry);
             cards.Children.Add(entry.Card);
+            Drag.Attach(entry.Card);
         }
         if (entries.Count == 0)
             cards.Children.Add(Box(Text("Add an account to track its usage.", 14, Muted), White, 10, new Thickness(18)));
+        UpdateSnapshot();
+    }
+
+    internal void UpdateSnapshot()
+    {
+        var readings = entries.Select(e => e.Card).Where(c => c.SnapshotTime.HasValue)
+            .OrderBy(c => c.SnapshotTime).ToList();
+        snapshot.Visibility = readings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (readings.Count == 0) return;
+        var oldest = readings[0].SnapshotTime!.Value.ToLocalTime();
+        snapshotLabel.Text = readings.Count > 1 ? "Oldest" : "Snapshot";
+        snapshotTime.Text = oldest.ToString(oldest.Date == DateTime.Today ? "HH:mm:ss" : "MMM d HH:mm");
+        snapshot.ToolTip = "Claude Code snapshots\n" + string.Join("\n", readings.Select(c =>
+            $"{c.DisplayName} · {c.SnapshotTime!.Value.ToLocalTime():MMM d, yyyy HH:mm:ss}"));
+    }
+
+    void Reorder(int from, int to)
+    {
+        if (from == to) return;
+        var account = settings.Accounts[from];
+        var entry = entries[from];
+        settings.Accounts.RemoveAt(from);
+        settings.Accounts.Insert(to, account);
+        entries.RemoveAt(from);
+        entries.Insert(to, entry);
+        cards.Children.RemoveAt(from);
+        cards.Children.Insert(to, entry.Card);
+        Save();
     }
 
     void Edit(Account? account)
     {
         var dialog = new Editor(this, account == null ? "Add account" : "Edit account");
-        if (!dialog.Edit(settings.Accounts, account)) return;
+        var displayNames = settings.Accounts.Zip(entries).ToDictionary(p => p.First, p => p.Second.Card.DisplayName);
+        var tier = account == null ? null : entries[settings.Accounts.IndexOf(account)].Card.DetectedTier;
+        if (!dialog.Edit(settings.Accounts, account, displayNames, tier)) return;
         if (account == null) settings.Accounts.Add(dialog.Result!);
         else if (dialog.Result == null) settings.Accounts.Remove(account);
         else settings.Accounts[settings.Accounts.IndexOf(account)] = dialog.Result;
@@ -214,6 +265,7 @@ sealed class MonitorWindow : Window
         await Task.WhenAll(entries.Select(e => e.Check()).ToArray());
         if (closed) return;
         busy = false;
+        UpdateSnapshot();
         refresh.IsEnabled = true;
         status.Text = entries.Count == 0 ? "Refresh now (F5)" : $"Refresh now (F5) · Checked {DateTime.Now:HH:mm:ss}";
         next = started.AddSeconds(settings.Seconds ?? 0);

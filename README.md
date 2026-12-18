@@ -8,9 +8,12 @@ A small Windows x64 desktop gadget for tracking **remaining usage** across accou
 
 ## Start
 
-Open **Token Monitor** from the desktop shortcut. The gadget starts with the default Codex profile named **ChatGPT_1** and a one-minute refresh interval.
+Open **Token Monitor** from the desktop shortcut. The gadget starts with the default Codex profile and a one-minute refresh interval.
 
-- Click the **pencil** to rename an account, change its connection, or remove it. Removing a card leaves the login intact.
+- Leave **Display name** blank to use the sign-in email reported by Codex or Claude Code. Numbered defaults such as **ChatGPT_1** become fallbacks when no email is available. Custom labels take precedence.
+- Hover over a card or tab to its **pencil** to edit or remove it. Removing a card leaves the login intact. Clear the name or tier override to return to automatic detection.
+- The line under the display name shows the provider and detected subscription tier when available. In **Edit**, choose a tier or type your own. This label has no effect on your actual account, billing or limits.
+- Drag a card up or down to reorder it. Drop to save, or press Escape to cancel. With the pencil focused, **Ctrl+Up** and **Ctrl+Down** move the card one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
 - Click **Add account** and choose a provider. Each account uses a distinct profile or file. The display name is only a label.
 - Click the **clock** to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
@@ -39,6 +42,8 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 ### Claude Code
 
 For the first reading, click **Open Claude Code**, enter `/usage` in the new terminal, then refresh the gadget. Once a reading arrives, the button disappears from the card. Use **Pencil → Open Claude Code** for future updates. This reads subscription limits without sending a model prompt.
+
+The time beside Refresh indicates when Claude last reported usage. With multiple Claude accounts, it shows the oldest reading. Hover there for each account’s local date and time. The gadget caches Claude login details in memory for five minutes so short refresh intervals do not start the CLI on every check.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
@@ -75,6 +80,19 @@ Choose a JSON file updated by another tool. File modification time is the snapsh
 }
 ```
 
+For other tiers, provide one or two windows with positive durations in minutes. Optional fields `email` (or `display_name`) and `subscription_tier` work with either file format.
+
+```json
+{
+  "email": "alex@example.com",
+  "subscription_tier": "Pro",
+  "windows": [
+    { "duration_minutes": 1440, "used_percentage": 20 },
+    { "duration_minutes": 43200, "used_percentage": 36 }
+  ]
+}
+```
+
 ## Build and test
 
 Use Windows x64 with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The published executable requires the .NET 10 Windows Desktop Runtime. From the repository root:
@@ -88,13 +106,13 @@ dotnet run --project tests -- --live
 
 Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
 
-Settings, including names, profile paths, custom thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and executable. Keep any Codex profiles you still use.
+Settings, including custom names and tiers, account order, profile paths, thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. Detected email addresses and subscription tiers stay in memory. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and executable. Keep any Codex profiles you still use.
 
 Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) via `@lobehub/icons-static-png` 2.13.0 ([MIT license](src/Assets/LICENSE.txt)). Brand marks belong to their respective owners.
 
 ## Extend
 
 - **Model.cs** defines accounts, settings, quota windows and normalization. Keep missing windows nullable.
-- **Providers.cs** defines `IUsageReader`. Implement `ReadAsync` and `Dispose`, then register the provider in the factory. For any tool that writes a snapshot, the existing file reader may be enough.
+- **Providers.cs** defines `IUsageReader`. Implement `Identity`, `ReadAsync` and `Dispose`, then register the provider in the factory. For any tool that writes a snapshot, the existing file reader may be enough.
 - **Editor.cs** handles shared dialog controls and refresh settings. **AccountEditor.cs** handles provider choice and account setup. **Avatar.cs** draws badges and crops photos. **UsageCard.cs** draws each card.
-- **MonitorWindow.cs** manages the list, timers and provider lifetimes. **ClaudeStatus.cs** handles the opt-in status line. Add fixtures and regression cases under **tests**.
+- **MonitorWindow.cs** manages the list, timers and provider lifetimes. **CardDrag.cs** handles drag previews and reordering. **ClaudeStatus.cs** handles the opt-in status line. Add fixtures and regression cases under **tests**.

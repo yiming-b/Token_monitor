@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using static TokenMonitor.UI;
@@ -10,6 +11,11 @@ sealed class UsageCard : Border
     readonly Meter first = new();
     readonly Meter second = new();
     readonly Button? launcher;
+    readonly Button pencil;
+    readonly TextBlock name = Text("", 16, Ink, true);
+    public string DisplayName => name.Text;
+    public string? DetectedTier { get; private set; }
+    public DateTimeOffset? SnapshotTime { get; private set; }
     readonly TextBlock provider = Text("", 12, Muted);
     readonly TextBlock note = Text("", 12, Muted);
     readonly Grid meters = new() { Margin = new Thickness(0, 14, 0, 0) };
@@ -27,15 +33,26 @@ sealed class UsageCard : Border
 
         var badge = Avatar.Badge(account.Source, account.Photo);
         badge.Margin = new Thickness(0, 0, 10, 0);
-        var name = Text(account.Name, 16, Ink, true);
         name.TextTrimming = TextTrimming.CharacterEllipsis;
-        name.ToolTip = $"{account.Name}\n{account.Location}";
+        provider.TextTrimming = TextTrimming.CharacterEllipsis;
         var title = new StackPanel();
         title.Children.Add(name);
         title.Children.Add(provider);
         var header = new DockPanel();
         header.Children.Add(badge);
-        header.Children.Add(Pair(title, Icon("\uE70F", $"Edit {account.Name}", edit)));
+        pencil = Icon("\uE70F", $"Edit {account.Name}", edit);
+        header.Children.Add(Pair(title, pencil));
+        void UpdatePencil()
+        {
+            // Reserve the space so hovering never changes the name's width.
+            bool visible = IsMouseOver || pencil.IsKeyboardFocused;
+            pencil.Opacity = visible ? 1 : 0;
+            pencil.IsHitTestVisible = visible;
+        }
+        MouseEnter += (_, _) => UpdatePencil();
+        MouseLeave += (_, _) => UpdatePencil();
+        pencil.IsKeyboardFocusedChanged += (_, _) => UpdatePencil();
+        UpdatePencil();
 
         meters.ColumnDefinitions.Add(new ColumnDefinition());
         meters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
@@ -58,12 +75,17 @@ sealed class UsageCard : Border
         Render(null, null);
     }
 
-    public void Render(Usage? data, string? error)
+    public void Render(Usage? data, string? error, LoginInfo? identity = null)
     {
         var now = DateTimeOffset.Now;
-        provider.Text = data?.Plan is { Length: > 0 } plan && plan != "unknown"
-            ? $"{account.Label} · {System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(plan.Replace('_', ' '))}"
-            : account.Label;
+        name.Text = account.DisplayName(identity?.Login);
+        name.ToolTip = $"{DisplayName}\nDrag to reorder";
+        pencil.ToolTip = $"Edit {DisplayName}";
+        AutomationProperties.SetName(pencil, $"Edit {DisplayName}");
+        DetectedTier = data?.Plan is { Length: > 0 } plan && plan != "unknown" ? plan : identity?.Tier;
+        provider.Text = account.Subtitle(DetectedTier);
+        provider.ToolTip = provider.Text;
+        SnapshotTime = account.Source == Source.Claude ? data?.Observed : null;
         var count = data?.Windows.Count ?? 0;
         meters.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(first, count == 1 ? 3 : 1);
@@ -74,9 +96,9 @@ sealed class UsageCard : Border
             launcher.Visibility = count == 0 && error != null ? Visibility.Visible : Visibility.Collapsed;
         var stamp = data?.Observed.ToLocalTime().ToString("MMM d, h:mm:ss tt");
         string? message = data == null && error == null ? "Checking usage…" : error;
-        if (data != null && error != null)
+        if (data != null && error != null && account.Source != Source.Claude)
             message = $"Last reading {stamp}. {error}";
-        else if (data != null && account.Source != Source.Codex)
+        else if (data != null && account.IsFile)
             message = $"Snapshot · {stamp}";
         note.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
         note.Foreground = Color(error == null || (launcher != null && count == 0) ? Muted : Alert);
