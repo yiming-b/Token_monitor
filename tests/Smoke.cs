@@ -120,6 +120,39 @@ static class Smoke
         if (saved.Seconds != null || saved.Accounts.Count != 4 || saved.Accounts[0].Name != "Changed")
             throw new Exception("Settings failed to save");
         Console.WriteLine("PASS WPF manual refresh, edit, interval validation, automatic polling and account dialog");
+        TestTray(folder);
+    }
+
+    static void TestTray(string folder)
+    {
+        var file = Path.Combine(folder, "tray.json");
+        void Write(int used) => File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new { five_hour = new { used_percentage = used } }));
+        Write(20);
+        var settings = new Settings { Compact = true, Seconds = 1, Accounts = [new(Source.File, "Example", file)] };
+        var window = new MonitorWindow(settings, Path.Combine(folder, "tray-settings.json"), lookupClaude: false)
+            { Opacity = 0, ShowActivated = false };
+        using var tray = new Tray(window, () => { });
+        window.StartTracking();
+        if (window.IsVisible || window.ShowInTaskbar) throw new Exception("Expected a silent tray launch");
+        tray.Show();
+        Wait(() => HasText(window, "80%"));
+        if (!window.IsVisible || window.Width != 158 || window.ShowInTaskbar)
+            throw new Exception("Unexpected tray panel dimensions");
+        window.Close();
+        if (window.IsVisible) throw new Exception("Expected close to hide");
+        Write(40);
+        Wait(() => HasText(window, "60%"));
+        if (window.IsVisible) throw new Exception("Polling reopened the panel");
+        tray.Show();
+        Wait(() => window.IsVisible && HasText(window, "60%"));
+        Click(window, "Detailed view");
+        window.UpdateLayout();
+        if (window.Width != 404 || window.Left + window.Width > SystemParameters.WorkArea.Right + 1)
+            throw new Exception("Tray panel expanded past screen bounds");
+        Click(window, "Hide panel");
+        window.TrayMode = false;
+        window.Close();
+        Console.WriteLine("PASS silent tray launch, hidden polling, reopen, resize and hide");
     }
 
     static void TestCompact(MonitorWindow window, string path, Settings settings)
@@ -131,8 +164,8 @@ static class Smoke
         if (cards.Count != 4 || !cards.All(c => Math.Abs(c.ActualHeight - c.ActualWidth) < 1))
             throw new Exception("Tiles must be square");
         var positions = cards.Select(c => c.TranslatePoint(new Point(50, 50), window)).ToArray();
-        if (positions[0].Y != positions[2].Y || positions[3].Y <= positions[0].Y)
-            throw new Exception("Expected three columns and a second row");
+        if (positions[0].Y != positions[1].Y || positions[2].Y <= positions[0].Y || positions[2].X != positions[0].X)
+            throw new Exception("Expected two columns and a second row");
         void Drag(int from, int to)
         {
             window.Drag.Begin(Find<UsageCard>(window).ElementAt(from), positions[from]);

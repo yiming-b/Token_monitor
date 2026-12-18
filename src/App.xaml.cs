@@ -4,6 +4,10 @@ namespace TokenMonitor;
 
 public partial class App : Application
 {
+    EventWaitHandle? open;
+    RegisteredWaitHandle? listener;
+    Tray? tray;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -14,14 +18,10 @@ public partial class App : Application
             return;
         }
 
-        using var current = System.Diagnostics.Process.GetCurrentProcess();
-        var running = System.Diagnostics.Process.GetProcessesByName(current.ProcessName)
-            .FirstOrDefault(p => p.Id != current.Id && p.SessionId == current.SessionId &&
-                p.MainWindowHandle != IntPtr.Zero);
-        if (running != null)
+        open = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\TokenMonitor.ShowPanel", out var first);
+        if (!first)
         {
-            ShowWindowAsync(running.MainWindowHandle, 9);
-            SetForegroundWindow(running.MainWindowHandle);
+            open.Set();
             Shutdown();
             return;
         }
@@ -35,12 +35,20 @@ public partial class App : Application
             Shutdown(1);
             return;
         }
-        MainWindow = new MonitorWindow(settings);
-        MainWindow.Show();
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var panel = new MonitorWindow(settings);
+        MainWindow = panel;
+        tray = new Tray(panel, Shutdown);
+        listener = ThreadPool.RegisterWaitForSingleObject(open, (_, _) =>
+            Dispatcher.BeginInvoke(() => tray?.Show()), null, Timeout.Infinite, false);
+        panel.StartTracking();
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool ShowWindowAsync(IntPtr handle, int command);
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool SetForegroundWindow(IntPtr handle);
+    protected override void OnExit(ExitEventArgs e)
+    {
+        listener?.Unregister(null);
+        tray?.Dispose();
+        open?.Dispose();
+        base.OnExit(e);
+    }
 }

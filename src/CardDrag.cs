@@ -68,8 +68,8 @@ sealed class CardDrag
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
             int step = e.Key switch
             {
-                Key.Up => list.Compact ? -CardPanel.Columns : -1,
-                Key.Down => list.Compact ? CardPanel.Columns : 1,
+                Key.Up => list.Compact ? -list.Columns : -1,
+                Key.Down => list.Compact ? list.Columns : 1,
                 Key.Left when list.Compact => -1,
                 Key.Right when list.Compact => 1,
                 _ => 0
@@ -117,9 +117,9 @@ sealed class CardDrag
             dx = Math.Clamp(dx, -slot.Left, Math.Max(0, list.ActualWidth - slot.Right));
             selected.RenderTransform = new TranslateTransform(dx, delta);
             var first = LayoutInformation.GetLayoutSlot((FrameworkElement)list.Children[0]);
-            var column = Math.Clamp((int)Math.Round((slot.Left + dx - first.Left) / slot.Width), 0, CardPanel.Columns - 1);
+            var column = Math.Clamp((int)Math.Round((slot.Left + dx - first.Left) / slot.Width), 0, list.Columns - 1);
             var row = (int)Math.Round((slot.Top + delta) / slot.Height);
-            destination = Math.Clamp(row * CardPanel.Columns + column, 0, list.Children.Count - 1);
+            destination = Math.Clamp(row * list.Columns + column, 0, list.Children.Count - 1);
             for (int i = 0; i < list.Children.Count; i++)
             {
                 if (i == from) continue;

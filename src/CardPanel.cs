@@ -7,7 +7,8 @@ namespace TokenMonitor;
 // Each grid cell includes the same margin on all sides, keeping tiles square.
 sealed class CardPanel : Panel
 {
-    public const int Columns = 3;
+    public static int ColumnsFor(int count) => count == 4 ? 2 : Math.Clamp(count, 1, 3);
+    public int Columns => ColumnsFor(InternalChildren.Count);
     public bool Compact { get; private set; }
     bool Tiled => Compact && InternalChildren.Count > 0 && InternalChildren[0] is UsageCard;
 

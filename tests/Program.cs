@@ -251,6 +251,22 @@ static class Tests
         SavePreview("detailed-dark");
         Check(NamesVisible() && banner.ActualHeight == fullHeight, "detailed view restores names and banner");
         Themes.Apply(WindowTheme.Light);
+        foreach (var (count, width) in new[] { (0,158), (1,158), (2,280), (4,280), (5,402) })
+        {
+            settings = new Settings { Compact = true, Accounts = Enumerable.Range(1, count)
+                .Select(i => new Account(Source.Claude, $"ClaudeCode_{i}", $"test{i}")).ToList() };
+            window = new MonitorWindow(settings, lookupClaude: false);
+            root = (FrameworkElement)window.Content;
+            Layout();
+            foreach (var card in Descendants(root).OfType<UsageCard>())
+                card.Render(new([new(300, 71, now.AddHours(2)), new(10080, 90, now.AddDays(2))], now, "team"), null,
+                    new("example@studio.example", "team"));
+            window.UpdateSnapshot();
+            SavePreview($"tiles-{count}");
+            Check(window.Width == width && Descendants(root).OfType<UsageCard>().All(c =>
+                c.ActualWidth is >= 113 and <= 115 && Math.Abs(c.ActualHeight - c.ActualWidth) < 1),
+                $"adaptive compact panel for {count} accounts");
+        }
     }
 
     static IEnumerable<DependencyObject> Descendants(DependencyObject root)
