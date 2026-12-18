@@ -23,7 +23,12 @@ sealed class SnapshotReader(Account account) : IUsageReader
         var claude = account.Source == Source.Claude;
         var path = claude ? ClaudeStatus.Snapshot(account.Location) : account.Location;
         if (!File.Exists(path))
-            throw new UsageException(claude ? "Waiting for Claude Code. Check setup in Edit." : "Snapshot file not found.");
+        {
+            if (!claude) throw new UsageException("Snapshot file not found.");
+            throw new UsageException(ClaudeStatus.Connected(account.Location)
+                ? "Open Claude Code and send a message. Refresh here after Claude replies."
+                : "Use the pencil to turn on Claude usage reporting.");
+        }
         var observed = File.GetLastWriteTimeUtc(path);
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellation));
         var usage = Usage.FromSnapshot(doc.RootElement, observed);
@@ -146,7 +151,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.2.0"
+                        version = "0.3.0"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);

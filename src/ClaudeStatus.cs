@@ -34,6 +34,17 @@ static class ClaudeStatus
     public static string Command(string directory) =>
         $"{Quote(Environment.ProcessPath!)} --claude-status {Quote(directory)}";
 
+    public static bool Connected(string directory)
+    {
+        try
+        {
+            var file = Path.Combine(directory, "settings.json");
+            return File.Exists(file) && JsonNode.Parse(File.ReadAllText(file))?["statusLine"]?["command"]?.ToString()
+                == Command(directory);
+        }
+        catch { return false; }
+    }
+
     public static void Configure(string directory, bool enable)
     {
         var path = Path.Combine(directory, "settings.json");
@@ -44,7 +55,7 @@ static class ClaudeStatus
         var ours = existing is JsonObject status &&
             status["command"]?.ToString() == Command(directory);
         if (enable && existing != null && !ours)
-            throw new UsageException("This profile already has a status line. See the README for how to keep it.");
+            throw new UsageException("Claude already has a custom status line. We left it unchanged. Use browser sign-in for a separate account or see the guide to keep your setup.");
         if (!enable && !ours)
             throw new UsageException("This installation has no status line to remove from that profile.");
         if (enable && ours) return;

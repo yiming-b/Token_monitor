@@ -7,12 +7,24 @@ namespace TokenMonitor;
 
 sealed partial class Editor
 {
+    internal IClaudeLogin Claude { get; set; } = new ClaudeCli();
+    internal string Profiles { get; set; } = Path.Combine(Settings.Folder, "Profiles");
+
+    static TextBlock Hint(string value)
+    {
+        var hint = Text(value, 13, Muted);
+        hint.Margin = new Thickness(0, 5, 0, 9);
+        hint.TextWrapping = TextWrapping.Wrap;
+        return hint;
+    }
+
     public bool Edit(IReadOnlyList<Account> accounts, Account? original)
     {
         Width = 456;
         MaxHeight = SystemParameters.WorkArea.Height - 32;
         Content = null;
         using var lifetime = new CancellationTokenSource();
+        var token = lifetime.Token;
         Closed += (_, _) => lifetime.Cancel();
         Content = new ScrollViewer
         {
@@ -21,6 +33,9 @@ sealed partial class Editor
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+        var others = accounts.Where(a => a != original).ToList();
+        var add = original == null;
+        Account? Existing(Source type) => others.FirstOrDefault(a => a.SameProfile(new Account(type, "")));
         if (original == null) Picker();
         else Details(original.Source);
         return ShowDialog() == true;
@@ -28,10 +43,8 @@ sealed partial class Editor
         void Picker()
         {
             body.Children.Clear();
-            body.Children.Add(Text("Which account do you want to add?", 19, Ink, true));
-            var hint = Text("Choose a provider to see how to connect it.", 13, Muted);
-            hint.Margin = new Thickness(0, 4, 0, 8);
-            body.Children.Add(hint);
+            body.Children.Add(Text("Add an account", 20, Ink, true));
+            body.Children.Add(Hint("Choose the service you want to track."));
             void Choice(Source provider, string title, string description)
             {
                 var copy = new StackPanel { Width = 287, Margin = new Thickness(12, 0, 8, 0) };
@@ -43,13 +56,19 @@ sealed partial class Editor
                     title, () => Details(provider));
                 item.Background = Color(White);
                 item.Padding = new Thickness(12);
-                item.Margin = new Thickness(0, 8, 0, 0);
+                item.Margin = new Thickness(0, 4, 0, 4);
                 body.Children.Add(item);
             }
-            Choice(Source.Codex, "ChatGPT · Codex", "Sign in with ChatGPT or use a Codex profile on this PC.");
-            Choice(Source.Claude, "Claude Code", "Connect the status line in Claude Code to share usage with this gadget.");
-            Choice(Source.Gemini, "Gemini", "Import usage from a local JSON file only.");
-            Choice(Source.File, "Other provider", "Read a compatible JSON file on this PC.");
+            string Description(Source type) => Existing(type) == null ?
+                "Use this PC’s login or sign in through your browser." :
+                "Sign in through your browser to add another account.";
+            Choice(Source.Codex, "ChatGPT · Codex", Description(Source.Codex));
+            Choice(Source.Claude, "Claude Code", Description(Source.Claude));
+            var label = Text("Import from a file", 13, Muted, true);
+            label.Margin = new Thickness(0, 14, 0, 4);
+            body.Children.Add(label);
+            Choice(Source.Gemini, "Gemini", "Read usage from a JSON file.");
+            Choice(Source.File, "Other provider", "Read usage from a JSON file.");
             var cancel = Button("Cancel", "Cancel", Close);
             cancel.IsCancel = true;
             cancel.HorizontalAlignment = HorizontalAlignment.Right;
@@ -61,12 +80,9 @@ sealed partial class Editor
         {
             body.Children.Clear();
             error.Visibility = Visibility.Collapsed;
-            var isAdd = original == null;
-            var isFile = type is Source.File or Source.Gemini;
-            var isClaude = type == Source.Claude;
-            var isCodex = type == Source.Codex;
-            var others = accounts.Where(a => a != original).ToList();
-            var existing = others.FirstOrDefault(a => a.SameProfile(new Account(type, "")));
+            var file = type is Source.File or Source.Gemini;
+            var claude = type == Source.Claude;
+            var existing = Existing(type);
             var prefix = type switch
             {
                 Source.Codex => "ChatGPT",
@@ -84,218 +100,264 @@ sealed partial class Editor
                 Source.Claude => "Claude Code",
                 Source.Gemini => "Gemini",
                 _ => "Other provider"
-            }, 20, Ink, true);
-            var back = Button("‹ Providers", "Back to providers", Picker);
-            back.Visibility = isAdd ? Visibility.Visible : Visibility.Collapsed;
-            body.Children.Add(Pair(title, back));
+            }, 19, Ink, true);
+            var back = Button("‹ Back", "Back to providers", Picker);
+            back.Visibility = add ? Visibility.Visible : Visibility.Collapsed;
+            var logo = new ContentControl { Content = Avatar.Badge(type, photo, 34) };
+            logo.Margin = new Thickness(0, 0, 9, 0);
+            body.Children.Add(Pair(Row(logo, title), back));
+            var state = Hint("");
+            if (add && !file) body.Children.Add(state);
             Field("Display name", name);
-            var picture = new ContentControl();
+            var photoPanel = new StackPanel();
             var reset = Button("Reset icon", "Restore provider logo", () => { });
-            reset.Click += (_, _) => { photo = null; UpdatePhoto(); };
             void UpdatePhoto()
             {
-                picture.Content = Avatar.Badge(type, photo, 42);
+                logo.Content = Avatar.Badge(type, photo, 34);
                 reset.Visibility = photo == null ? Visibility.Collapsed : Visibility.Visible;
             }
-            UpdatePhoto();
+            reset.Click += (_, _) => { photo = null; UpdatePhoto(); };
+            reset.Visibility = photo == null ? Visibility.Collapsed : Visibility.Visible;
             var choose = Button("Choose photo…", "Choose a photo and crop it to a square", () =>
             {
                 try
                 {
-                    var selected = Avatar.Choose(this);
-                    if (selected == null) return;
+                    if (Avatar.Choose(this) is not { } selected) return;
                     photo = selected;
                     UpdatePhoto();
                     error.Visibility = Visibility.Collapsed;
                 }
-                catch { Warn("Couldn't open this photo. Try a PNG, JPEG or BMP file."); }
+                catch { Warn("Couldn’t open this photo. Try a PNG, JPEG or BMP file."); }
             });
-            var images = Row(picture, choose, reset);
-            images.Margin = new Thickness(0, 12, 0, 12);
-            body.Children.Add(images);
-            body.Children.Add(Text(isFile ? "Usage file" : "How to connect", 15, Ink, true));
+            photoPanel.Children.Add(Row(choose, reset));
+            if (!add || file) body.Children.Add(photoPanel);
 
-            var options = new StackPanel();
-            body.Children.Add(options);
-            RadioButton Option(string label)
-            {
-                var radio = new RadioButton { Content = label, Margin = new Thickness(0, 8, 0, 0) };
-                options.Children.Add(radio);
-                return radio;
-            }
-            var current = Option("Use the default profile on this PC");
-            current.IsEnabled = existing == null;
-            if (existing != null) current.Content = "Default profile already listed";
-            var login = Option("Sign in with ChatGPT in your browser");
-            login.Visibility = isCodex ? Visibility.Visible : Visibility.Collapsed;
-            var custom = Option(isClaude ? "Choose another Claude Code folder" : "Choose a signed-in Codex folder");
-            options.Visibility = isFile ? Visibility.Collapsed : Visibility.Visible;
-            if (isFile || !string.IsNullOrEmpty(original?.Path)) custom.IsChecked = true;
-            else if (existing == null) current.IsChecked = true;
-            else if (isCodex) login.IsChecked = true;
-            else custom.IsChecked = true;
             var path = new TextBox
             {
                 Text = original?.Path ?? "",
                 Padding = new Thickness(6),
                 VerticalContentAlignment = VerticalAlignment.Center
             };
-            var browse = Button(isFile ? "Choose file…" : "Browse…", "Browse", () =>
+            var browse = Button(file ? "Choose file…" : "Browse…", "Browse", () =>
             {
-                if (isFile)
+                if (file)
                 {
                     var picker = new OpenFileDialog { Filter = "JSON usage file|*.json" };
                     if (picker.ShowDialog(this) == true) path.Text = picker.FileName;
                 }
                 else
                 {
-                    var folder = new OpenFolderDialog { Title = "Choose profile folder" };
+                    var folder = new OpenFolderDialog { Title = "Choose a signed-in profile" };
                     if (folder.ShowDialog(this) == true) path.Text = folder.FolderName;
                 }
             });
             var location = Pair(path, browse);
-            location.Margin = new Thickness(0, 9, 0, 0);
-            body.Children.Add(location);
-            var hint = Text("", 13, Muted);
-            hint.Margin = new Thickness(0, 10, 0, 0);
-            hint.TextWrapping = TextWrapping.Wrap;
-            body.Children.Add(hint);
+            location.Margin = new Thickness(0, 5, 0, 0);
+            var advanced = new StackPanel();
+            var progress = Hint("");
+            progress.Visibility = Visibility.Collapsed;
             string? newProfile = null;
-
-            Account? Read()
-            {
-                var label = name.Text.Trim();
-                if (label.Length == 0) { Warn("Enter a display name."); return null; }
-                if (others.Any(a => a.Name.Equals(label, StringComparison.OrdinalIgnoreCase)))
-                { Warn("Choose a unique display name."); return null; }
-                string file = "";
-                if (custom.IsChecked == true)
-                {
-                    file = path.Text.Trim().Trim('"');
-                    if (!Path.IsPathFullyQualified(file) || (isFile ? !File.Exists(file) : !Directory.Exists(file)))
-                    { Warn(isFile ? "Choose a JSON usage file." : "Choose an existing profile folder."); return null; }
-                    file = Path.TrimEndingDirectorySeparator(Path.GetFullPath(file));
-                }
-                if (login.IsChecked == true)
-                    file = newProfile ??= Path.Combine(Settings.Folder, "Profiles", Guid.NewGuid().ToString("N"));
-                var account = new Account(type, label, file, photo);
-                var duplicate = others.FirstOrDefault(a => a.SameProfile(account));
-                if (duplicate != null)
-                { Warn($"Already in use by {duplicate.Name}. Choose a different profile or file."); return null; }
-                return account;
-            }
-
-            bool Configure(Account account, bool enable)
-            {
-                string action = enable ? "Connect Claude Code by adding a status line to" : "Remove the Token Monitor status line from";
-                if (MessageBox.Show(this, $"{action} {account.Location}\\settings.json?\n\n" +
-                    "Existing settings are backed up. A custom status line will be left alone.",
-                    "Claude Code", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                    return false;
-                try
-                {
-                    ClaudeStatus.Configure(account.Location, enable);
-                    error.Visibility = Visibility.Collapsed;
-                    return true;
-                }
-                catch (UsageException e) { Warn(e.Message); }
-                catch { Warn("Could not change Claude settings. Check the profile folder and settings.json."); }
-                return false;
-            }
-            var connect = new CheckBox
-            {
-                Content = "Connect the Claude Code status line when adding",
-                IsChecked = true,
-                Margin = new Thickness(0, 10, 0, 0)
-            };
-            if (isClaude && isAdd) body.Children.Add(connect);
-            if (isClaude && !isAdd)
-            {
-                void Toggle(bool enable)
-                {
-                    if (Read() is { } account && Configure(account, enable))
-                        MessageBox.Show(this, enable ? "Connected. Use Claude Code to update your readings." :
-                            "Status line disconnected.", "Claude Code");
-                }
-                body.Children.Add(Row(Button("Connect status line", "Set up Claude Code", () => Toggle(true)),
-                    Button("Disconnect", "Remove status line", () => Toggle(false))));
-            }
-            if (isFile)
-            {
-                var example = Text("{\n  \"five_hour\": { \"used_percentage\": 15 },\n  \"seven_day\": { \"used_percentage\": 40 }\n}", 12, Muted);
-                example.FontFamily = new System.Windows.Media.FontFamily("Consolas");
-                var panel = Box(example, White, 8, new Thickness(10));
-                panel.Margin = new Thickness(0, 8, 0, 0);
-                body.Children.Add(panel);
-            }
+            bool busy = false;
 
             save = SaveButton();
             save.Width = double.NaN;
             save.MinWidth = 90;
-            void RefreshForm()
+            save.Content = add ? "Add account" : "Save";
+            if (file)
             {
-                error.Visibility = Visibility.Collapsed;
-                location.Visibility = custom.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-                hint.Text = isFile ? "Choose a JSON file with usage percentages like the example below. Refresh reads the latest saved values." :
-                    isClaude ? (custom.IsChecked == true ? "Choose the folder you use as CLAUDE_CONFIG_DIR. " : "") +
-                        "After connecting, start a new Claude Code session and send a prompt. Usage updates when Claude reports it." :
-                    login.IsChecked == true ? "Choose Sign in, then finish in your browser. Codex saves this login in a separate profile and leaves your current login unchanged." :
-                    custom.IsChecked == true ? "Choose the CODEX_HOME folder for the account you already signed in to." :
-                    "Uses your current Codex login. If you haven’t signed in yet, choose browser sign-in above.";
-                save.Content = login.IsChecked == true ? "Sign in with ChatGPT" : !isAdd ? "Save" :
-                    isClaude && connect.IsChecked == true ? "Connect and add" : "Add account";
+                body.Children.Add(Text("Usage file", 14, Ink, true));
+                body.Children.Add(location);
+                body.Children.Add(Hint("Select a JSON file with usage percentages like these. Refresh reads the latest saved values."));
+                var example = Text("{\n  \"five_hour\": { \"used_percentage\": 15 },\n  \"seven_day\": { \"used_percentage\": 40 }\n}", 12, Muted);
+                example.FontFamily = new System.Windows.Media.FontFamily("Consolas");
+                body.Children.Add(Box(example, White, 8, new Thickness(10)));
             }
-            RefreshForm();
-            foreach (var option in new[] { current, login, custom }) option.Checked += (_, _) => RefreshForm();
-            connect.Click += (_, _) => RefreshForm();
-
-            save.Click += async (_, _) =>
+            else
             {
-                var account = Read();
-                if (account == null) return;
-                if (isClaude && isAdd && connect.IsChecked == true && !Configure(account, true)) return;
-                if (login.IsChecked == true || (isAdd && !isClaude))
+                if (add)
                 {
-                    var signingIn = login.IsChecked == true;
-                    void Busy(bool busy)
+                    var actions = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+                    var use = Button(claude ? "Use my Claude Code login" : "Use my Codex login",
+                        "Use existing login", () => _ = Submit("", false));
+                    var signIn = Button(claude ? "Sign in with Claude in your browser" : "Sign in with ChatGPT",
+                        "Browser sign-in", () => _ = Submit("", true));
+                    actions.Children.Add(use);
+                    actions.Children.Add(signIn);
+                    body.Children.Add(actions);
+                    var info = Hint(claude
+                        ? "Connecting adds a usage line in Claude Code. Your first reading appears after Claude replies to a message."
+                        : "Browser sign-in keeps your current Codex login separate.");
+                    body.Children.Add(info);
+                    void DefaultAvailable(bool available, string message)
                     {
-                        foreach (UIElement child in body.Children)
-                            if (child != footer && child != error && child != hint) child.IsEnabled = !busy;
-                        save.IsEnabled = !busy;
-                        if (removeButton != null) removeButton.IsEnabled = !busy;
-                    }
-                    Busy(true);
-                    hint.Text = signingIn ? "Finish signing in in your browser. Close this window to cancel." : "Checking usage…";
-                    try
-                    {
-                        if (signingIn) await CodexReader.SignIn(account.Location, lifetime.Token);
-                        else
+                        state.Text = message;
+                        use.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+                        foreach (var action in new[] { use, signIn })
                         {
-                            using var reader = IUsageReader.For(account);
-                            await reader.ReadAsync(lifetime.Token);
+                            bool primary = available ? action == use : action == signIn;
+                            action.Background = Color(primary ? Blue : White);
+                            action.Foreground = Color(primary ? White : Blue);
+                            action.Margin = new Thickness(0, 0, 0, 7);
+                            action.Padding = new Thickness(10, 10, 10, 10);
                         }
                     }
-                    catch (Exception ex)
+                    async Task Detect()
                     {
-                        if (!IsVisible) return;
-                        Busy(false);
-                        RefreshForm();
-                        Warn(ex is UsageException ? ex.Message : isFile ? "Unable to read usage. Check the JSON format." :
-                            "Could not connect. Check your Codex login and try again.");
-                        return;
+                        try
+                        {
+                            bool found = await Claude.SignedIn("", token);
+                            if (!token.IsCancellationRequested)
+                                DefaultAvailable(found, found ? "You’re signed in to Claude Code on this PC." :
+                                    "Sign in through your browser to connect Claude Code.");
+                        }
+                        catch (Exception ex)
+                        {
+                            if (!token.IsCancellationRequested)
+                                DefaultAvailable(false, ex is UsageException ? ex.Message :
+                                    "Couldn’t check this PC’s login. You can still sign in through your browser.");
+                        }
                     }
+                    if (existing != null)
+                        DefaultAvailable(false, $"This PC’s login is already on your list as {existing.Name}. Sign in through your browser to add another account.");
+                    else if (claude)
+                    {
+                        DefaultAvailable(false, "Checking for a Claude Code login on this PC…");
+                        _ = Detect();
+                    }
+                    else DefaultAvailable(true, "Use the account signed in on this PC or sign in through your browser.");
+                    advanced.Children.Add(photoPanel);
+                    advanced.Children.Add(Hint("Already using a separate profile? Choose its folder here."));
+                    advanced.Children.Add(location);
+                    advanced.Children.Add(Button("Use selected profile", "Use selected profile", () => _ = Submit(path.Text, false, true)));
+                    save.Visibility = Visibility.Collapsed;
+                    save.IsDefault = false;
                 }
-                if (!IsVisible) return;
-                Result = account;
-                DialogResult = true;
-            };
+                else
+                {
+                    if (claude && original != null)
+                    {
+                        bool enabled = ClaudeStatus.Connected(original.Location);
+                        var reporting = Hint("");
+                        var toggle = Button("", "Change usage reporting", () => { });
+                        void UpdateReporting()
+                        {
+                            reporting.Text = enabled
+                                ? "Usage reporting is on. Open Claude Code from the card and send a message to update your usage."
+                                : "Enable reporting to add a usage line in Claude Code.";
+                            toggle.Content = enabled ? "Turn off usage reporting" : "Enable usage reporting";
+                        }
+                        UpdateReporting();
+                        toggle.Click += (_, _) =>
+                        {
+                            try
+                            {
+                                ClaudeStatus.Configure(original.Location, !enabled);
+                                enabled = !enabled;
+                                UpdateReporting();
+                                error.Visibility = Visibility.Collapsed;
+                            }
+                            catch (UsageException e) { Warn(e.Message); }
+                            catch { Warn("Couldn’t update Claude Code. Check that your settings are writable."); }
+                        };
+                        body.Children.Add(reporting);
+                        toggle.HorizontalAlignment = HorizontalAlignment.Left;
+                        body.Children.Add(toggle);
+                    }
+                    advanced.Children.Add(Hint("To switch profiles, select a signed-in folder. Leave blank for this PC’s usual login."));
+                    advanced.Children.Add(location);
+                }
+                var more = new Expander
+                {
+                    Header = add ? "Photo and advanced options" : "Advanced options",
+                    Content = advanced,
+                    Margin = new Thickness(0, 10, 0, 0),
+                    Foreground = Color(Muted)
+                };
+                body.Children.Add(more);
+            }
+            body.Children.Add(progress);
+            save.Click += (_, _) => _ = Submit(path.Text, false, file);
             Finish(original == null ? null : () =>
             {
-                var extra = isClaude ? "\nDisconnect first if you also want to remove the status line." : "";
+                var extra = claude && ClaudeStatus.Connected(original.Location)
+                    ? "\nTo stop reporting, turn off usage reporting before removing the card." : "";
                 if (MessageBox.Show(this, $"Remove {original.Name} from the list?{extra}",
                     "Remove account", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 { Result = null; DialogResult = true; }
             });
+
+            void Busy(bool value)
+            {
+                busy = value;
+                foreach (UIElement child in body.Children)
+                    if (child != footer && child != error && child != progress) child.IsEnabled = !busy;
+                save.IsEnabled = !busy;
+                if (removeButton != null) removeButton.IsEnabled = !busy;
+                progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            async Task Submit(string selected, bool browser, bool requirePath = false)
+            {
+                if (busy) return;
+                var label = name.Text.Trim();
+                if (label.Length == 0) { Warn("Enter a display name."); return; }
+                if (others.Any(a => a.Name.Equals(label, StringComparison.OrdinalIgnoreCase)))
+                { Warn("Choose a unique display name."); return; }
+                string folder = selected.Trim().Trim('"');
+                if (browser)
+                    folder = newProfile ??= Path.Combine(Profiles, Guid.NewGuid().ToString("N"));
+                else if (requirePath || folder.Length > 0)
+                {
+                    if (!Path.IsPathFullyQualified(folder) || (file ? !File.Exists(folder) : !Directory.Exists(folder)))
+                    { Warn(file ? "Choose a JSON usage file." : "Choose an existing profile folder."); return; }
+                    folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+                }
+                var account = new Account(type, label, folder, photo);
+                var duplicate = others.FirstOrDefault(a => a.SameProfile(account));
+                if (duplicate != null)
+                { Warn($"Already on your list as {duplicate.Name}."); return; }
+                if (add || original?.Path != folder)
+                {
+                    Busy(true);
+                    error.Visibility = Visibility.Collapsed;
+                    progress.Text = browser ? "Finish signing in through your browser. You can cancel here." : "Checking connection…";
+                    try
+                    {
+                        if (claude)
+                        {
+                            if (browser)
+                            {
+                                progress.Text = "Finish signing in through your browser. If it doesn’t open, use the link in Claude’s terminal.";
+                                await Claude.SignIn(folder, token);
+                            }
+                            else if (!await Claude.SignedIn(folder, token) && !File.Exists(ClaudeStatus.Snapshot(account.Location)))
+                                throw new UsageException("No Claude subscription login found. Choose Sign in with Claude.");
+                            token.ThrowIfCancellationRequested();
+                            if (!ClaudeStatus.Connected(account.Location) &&
+                                !(requirePath && File.Exists(ClaudeStatus.Snapshot(account.Location))))
+                                ClaudeStatus.Configure(account.Location, true);
+                        }
+                        else if (browser) await CodexReader.SignIn(folder, token);
+                        else
+                        {
+                            using var reader = IUsageReader.For(account);
+                            await reader.ReadAsync(token);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        if (token.IsCancellationRequested) return;
+                        Busy(false);
+                        Warn(ex is UsageException ? ex.Message : file ? "Unable to read usage. Check the JSON format." :
+                            claude ? "Couldn’t connect to Claude Code. Check the installation and try again." :
+                            "Could not connect. Check your Codex login and try again.");
+                        return;
+                    }
+                }
+                if (token.IsCancellationRequested || !IsVisible) return;
+                Result = account;
+                DialogResult = true;
+            }
         }
     }
 }

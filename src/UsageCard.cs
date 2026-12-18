@@ -10,6 +10,7 @@ sealed class UsageCard : Border
     readonly Meter five = new("5 hours", "#0E9C83");
     readonly Meter week = new("Weekly", "#5770DB");
     readonly TextBlock note = Text("", 12, Muted);
+    readonly Grid meters = new() { Margin = new Thickness(0, 14, 0, 0) };
     readonly Account account;
 
     public UsageCard(Account account, Action edit)
@@ -34,7 +35,6 @@ sealed class UsageCard : Border
         header.Children.Add(badge);
         header.Children.Add(Pair(title, Icon("\uE70F", $"Edit {account.Name}", edit)));
 
-        var meters = new Grid { Margin = new Thickness(0, 14, 0, 0) };
         meters.ColumnDefinitions.Add(new ColumnDefinition());
         meters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
         meters.ColumnDefinitions.Add(new ColumnDefinition());
@@ -47,6 +47,23 @@ sealed class UsageCard : Border
         note.TextWrapping = TextWrapping.Wrap;
         note.Margin = new Thickness(0, 9, 0, 0);
         body.Children.Add(note);
+        if (account.Source == Source.Claude)
+        {
+            var open = Button(Row(Glyph("\uE8A7", 13, Blue), Text("  Open Claude Code", 13, Blue, true)),
+                $"Open Claude Code for {account.Name}", () =>
+                {
+                    try { ClaudeCli.Open(account); }
+                    catch (Exception e)
+                    {
+                        MessageBox.Show(Window.GetWindow(this), e is UsageException ? e.Message :
+                            "Unable to start Claude Code. Check the Windows installation.", "Claude Code");
+                    }
+                });
+            open.Margin = new Thickness(0, 9, 0, 0);
+            open.Background = Color("#EAF1FF");
+            open.HorizontalAlignment = HorizontalAlignment.Left;
+            body.Children.Add(open);
+        }
         Child = body;
         Render(null, null);
     }
@@ -54,6 +71,8 @@ sealed class UsageCard : Border
     public void Render(Usage? data, string? error)
     {
         var now = DateTimeOffset.Now;
+        var waiting = account.Source == Source.Claude && data == null;
+        meters.Visibility = waiting ? Visibility.Collapsed : Visibility.Visible;
         five.Show(data?.FiveHour, now);
         week.Show(data?.Weekly, now);
         var stamp = data?.Observed.ToLocalTime().ToString("MMM d, h:mm:ss tt");
@@ -63,7 +82,7 @@ sealed class UsageCard : Border
         else if (data != null && account.Source != Source.Codex)
             message = $"Snapshot · {stamp}";
         note.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
-        note.Foreground = Color(error == null ? Muted : Alert);
+        note.Foreground = Color(error == null || waiting ? Muted : Alert);
         note.Text = message ?? "";
     }
 

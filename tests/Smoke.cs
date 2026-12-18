@@ -51,6 +51,7 @@ static class Smoke
             });
             WithDialog(window, "Add account", dialog =>
             {
+                dialog.Claude = new TestLogin();
                 Preview(dialog, "providers");
                 Click(dialog, "Claude Code");
                 dialog.UpdateLayout();
@@ -60,7 +61,6 @@ static class Smoke
                 dialog.UpdateLayout();
                 Click(dialog, "ChatGPT · Codex");
                 dialog.UpdateLayout();
-                Find<RadioButton>(dialog).ElementAt(1).IsChecked = true;
                 Preview(dialog, "codex");
                 Click(dialog, "Back to providers");
                 dialog.UpdateLayout();
@@ -86,13 +86,75 @@ static class Smoke
                 Wait(() => !dialog.IsVisible);
             });
             Wait(() => HasText(window, "Local_1"));
+            TestClaude(window, folder, settings);
         }
         catch { Console.WriteLine(string.Join(" | ", Find<TextBlock>(window).Select(b => b.Text))); throw; }
         finally { window.Close(); }
         var saved = Settings.Load(path);
-        if (saved.Seconds != null || saved.Accounts.Count != 2 || saved.Accounts[0].Name != "Changed")
+        if (saved.Seconds != null || saved.Accounts.Count != 4 || saved.Accounts[0].Name != "Changed")
             throw new Exception("Settings failed to save");
         Console.WriteLine("PASS WPF manual refresh, edit, interval validation, automatic polling and account dialog");
+    }
+
+    sealed class TestLogin(bool wait = false) : IClaudeLogin
+    {
+        public string? Used;
+        public Task<bool> SignedIn(string profile, CancellationToken token) => Task.FromResult(true);
+        public Task SignIn(string profile, CancellationToken token)
+        {
+            Used = profile;
+            return wait ? Task.Delay(Timeout.Infinite, token) : Task.CompletedTask;
+        }
+    }
+
+    static void TestClaude(Window window, string folder, Settings settings)
+    {
+        var previous = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        var local = Directory.CreateDirectory(Path.Combine(folder, "local-claude")).FullName;
+        var profiles = Path.Combine(folder, "profiles");
+        var fake = new TestLogin();
+        void Choose(Editor dialog, TestLogin login)
+        {
+            dialog.Claude = login;
+            dialog.Profiles = profiles;
+            Click(dialog, "Claude Code");
+            dialog.UpdateLayout();
+        }
+        try
+        {
+            Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", local);
+            WithDialog(window, "Add account", dialog =>
+            {
+                Choose(dialog, fake);
+                Click(dialog, "Use existing login");
+            });
+            if (!ClaudeStatus.Connected(local) || fake.Used != null || settings.Accounts.Count != 3)
+                throw new Exception("Did not reuse existing login");
+            Wait(() => HasText(window, "ClaudeCode_1"));
+            var initial = File.ReadAllText(Path.Combine(local, "settings.json"));
+            WithDialog(window, "Add account", dialog =>
+            {
+                Choose(dialog, new TestLogin(true));
+                Preview(dialog, "claude-second");
+                if (Find<Button>(dialog).Any(b => b.IsVisible && Equals(b.Content, "Use my Claude Code login")))
+                    throw new Exception("Duplicate default login offered");
+                Click(dialog, "Browser sign-in");
+                Click(dialog, "Cancel");
+            });
+            if (settings.Accounts.Count != 3) throw new Exception("Sign-in cancellation added an account");
+            WithDialog(window, "Add account", dialog =>
+            {
+                Choose(dialog, fake);
+                Click(dialog, "Browser sign-in");
+            });
+            var added = settings.Accounts.Last();
+            if (added.Name != "ClaudeCode_2" || added.Location != fake.Used ||
+                Path.GetDirectoryName(added.Location) != profiles || !ClaudeStatus.Connected(added.Location) ||
+                initial != File.ReadAllText(Path.Combine(local, "settings.json")))
+                throw new Exception("Second account setup interfered with the original");
+            Console.WriteLine("PASS Claude reuse, duplicate prevention, cancelled sign-in and simulated second login");
+        }
+        finally { Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", previous); }
     }
 
     static void TestPhoto(Window owner, string folder)

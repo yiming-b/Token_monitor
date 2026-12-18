@@ -75,6 +75,14 @@ static class Tests
             Check(invalid, "invalid readings rejected");
             if (args.Contains("--live"))
             {
+                var claude = new ClaudeCli();
+                var isConnected = claude.SignedIn("", default).GetAwaiter().GetResult();
+                Console.WriteLine($"Claude Code login detected: {isConnected}");
+                var empty = Directory.CreateDirectory(Path.Combine(path, "empty-claude")).FullName;
+                Check(!claude.SignedIn(empty, default).GetAwaiter().GetResult(), "separate Claude account starts signed out");
+                var auth = ClaudeCli.Command(empty, "auth login --claudeai", true);
+                Check(auth.Environment["CLAUDE_CONFIG_DIR"] == empty && !auth.RedirectStandardOutput &&
+                    !auth.RedirectStandardInput, "Claude sign-in uses isolated profile and interactive browser fallback");
                 var command = CodexReader.LoginCommand(path);
                 Check(command.Environment["CODEX_HOME"] == path && command.Arguments == "login",
                     "browser login uses a separate Codex home");

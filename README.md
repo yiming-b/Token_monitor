@@ -38,9 +38,17 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 
 ### Claude Code
 
-1. Choose **Add account → Claude Code**. Use the default profile or select a separate `CLAUDE_CONFIG_DIR` folder.
-2. Select **Connect and add**, review the destination and confirm. This edits that profile's `settings.json`, backing up an existing file next to it. It will refuse to replace a custom status line. Clear the checkbox to skip this step if you already have a working snapshot.
-3. Start Claude Code in a trusted project and use it normally. Refresh the gadget after Claude reports usage. The card shows the snapshot time. Polling faster cannot make Claude Code produce new readings.
+If you already see a Claude Code card, click **Open Claude Code** on it, send a message, then refresh the gadget when Claude replies. Usage comes from Claude Code activity. Signing in alone does not produce a reading.
+
+1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
+2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
+3. Use **Open Claude Code** on the new card to start the matching account, then send a message. Refresh after the response. The gadget never sends prompts on your behalf.
+
+![Claude Code connection options](docs/claude.png)
+
+Connecting enables a usage line in Claude Code. Token Monitor backs up existing settings and leaves custom status lines alone. To disable it, select **Pencil → Turn off usage reporting**. This takes effect immediately.
+
+Browser sign-in uses a separate Claude Code profile under `%LOCALAPPDATA%\TokenMonitor\Profiles`. Your usual Claude Code login stays in place. Keep profiles private. Removing a card leaves its login on disk. **Open Claude Code** starts in a dedicated workspace under `%LOCALAPPDATA%\TokenMonitor\Workspace`. To reuse a separate profile you already manage, expand **Photo and advanced options** and select its folder.
 
 The integration uses [Claude Code status-line rate limits](https://code.claude.com/docs/en/statusline) and Git Bash on Windows. The command prints a compact usage summary in Claude Code and saves only window percentages and reset times to `token-monitor.json` in the profile. If your login does not provide `rate_limits`, no new snapshot is available.
 
@@ -50,7 +58,7 @@ To retain your current custom status line, have its script pass a copy of its or
 printf '%s' "$payload" | "$LOCALAPPDATA/TokenMonitor/TokenMonitor.exe" --claude-status "$HOME/.claude" >/dev/null
 ```
 
-Substitute your profile folder as needed. Before removing a connected card or moving the executable, use **Edit → Disconnect** to remove the command installed by this copy. Custom integrations must be removed in your script.
+Substitute your profile folder as needed. Once the custom script has written its first snapshot, use **Photo and advanced options → Use selected profile** to add it. Before moving the executable, turn off reporting on connected cards. Custom integrations must be removed in your script.
 
 ### Gemini and other providers
 
@@ -76,7 +84,7 @@ dotnet run --project tests -- --live
 .\tools\Install.ps1
 ```
 
-Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag makes two read-only checks with the default Codex login. The `--ui` test uses a temporary local file. The `--preview` flag writes simulated readings to `out/preview.png`.
+Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
 
 Settings, including names, profile paths, custom thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and executable. Keep any Codex profiles you still use.
 
