@@ -1,7 +1,35 @@
 import Foundation
 import AppKit
+import Darwin
 
 private let workspace = storage.appendingPathComponent("Workspace")
+
+// A CLI or one of its descendants may leave a pipe open. Never wait for EOF
+// past the deadline, even if the child ignores termination.
+enum Channel {
+    static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    static func read(_ fd: Int32, until end: TimeInterval, cancelled: () -> Bool = { false }) throws -> Data {
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        var bytes = [UInt8](repeating: 0, count: 16384)
+        while now < end {
+            if cancelled() { throw CancellationError() }
+            let ready = poll(&descriptor, 1, 100)
+            if ready == 0 || (ready < 0 && errno == EINTR) { continue }
+            guard ready > 0, descriptor.revents & Int16(POLLIN) != 0 else { return Data() }
+            let count = Darwin.read(fd, &bytes, bytes.count)
+            if count < 0 && (errno == EINTR || errno == EAGAIN) { continue }
+            return count > 0 ? Data(bytes.prefix(count)) : Data()
+        }
+        throw Problem("The connection timed out. Please try again.")
+    }
+    static func stop(_ p: Process) {
+        guard p.isRunning else { return }
+        p.terminate()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+            if p.isRunning { kill(p.processIdentifier, SIGKILL) }
+        }
+    }
+}
 
 struct Command {
     let url: URL
@@ -16,10 +44,11 @@ struct Command {
         let home = fm.homeDirectoryForCurrentUser.path
         var env = ProcessInfo.processInfo.environment
         let folders = [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", home + "/.npm-global/bin",
+                       home + "/.volta/bin", home + "/Applications/Codex.app/Contents/Resources",
                        "/Applications/Codex.app/Contents/Resources"] + (env["PATH"] ?? "/usr/bin:/bin").components(separatedBy: ":")
         env["PATH"] = folders.filter { $0.hasPrefix("/") }.joined(separator: ":")
         guard let path = folders.filter({ $0.hasPrefix("/") }).map({ $0 + "/" + source.tool }).first(where: fm.isExecutableFile(atPath:)) else {
-            throw Problem("Install \(source.tool) CLI, then refresh.")
+            throw Problem(source == .codex ? "Install the Codex app in Applications or install the Codex CLI, then try again." : "Install Claude Code, then refresh.")
         }
         url = URL(fileURLWithPath: path)
         if !account.path.isEmpty { env[source.key] = account.path }
@@ -63,17 +92,18 @@ struct Command {
         return item
     }
 
-    func signInCodex() throws {
-        let p = try launch(["login"], timeout: 240)
-        p.waitUntilExit()
-        if p.terminationStatus != 0 { throw Problem("Sign-in did not finish. Check your CLI version and try again.") }
-    }
-
-    func identity() throws -> Object {
+    func identity(timeout: Double = 4) throws -> Object {
         let output = Pipe()
-        let p = try launch(["auth", "status", "--json"], timeout: 12, stdout: output)
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
+        let p = try launch(["auth", "status", "--json"], timeout: 0, stdout: output)
+        defer { Channel.stop(p) }
+        var data = Data()
+        let end = Channel.now + timeout
+        while data.count < 256000 {
+            let chunk = try Channel.read(output.fileHandleForReading.fileDescriptor, until: end)
+            if chunk.isEmpty { break }
+            data.append(chunk)
+            if (try? decode(data)) != nil { break }
+        }
         guard let result = try? decode(data), result["loggedIn"] as? Bool == true else { throw Problem("Sign in to Claude Code.") }
         if let expected = environment["CLAUDE_CONFIG_DIR"], let actual = result["configDirectory"] as? String,
            URL(fileURLWithPath: expected).standardizedFileURL.path != URL(fileURLWithPath: actual).standardizedFileURL.path {
@@ -112,35 +142,73 @@ final class RPC {
     }
     deinit {
         try? input.fileHandleForWriting.close()
-        if process.isRunning { process.terminate() }
+        Channel.stop(process)
     }
     func send(_ data: Object) throws {
         try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: data) + Data([10]))
     }
-    func request(_ method: String, _ params: Any = NSNull()) throws -> Object {
-        sequence += 1
-        try send(["id": sequence, "method": method, "params": params])
-        while process.isRunning || !buffer.isEmpty {
+    func receive(until end: TimeInterval, cancelled: () -> Bool = { false }) throws -> Object {
+        while Channel.now < end && buffer.count < 4_000_000 {
+            if cancelled() { throw CancellationError() }
             if let end = buffer.firstIndex(of: 10) {
                 let row = buffer.prefix(upTo: end)
                 buffer.removeSubrange(...end)
-                guard let message = try? decode(row), message["id"] as? Int == sequence else { continue }
-                guard let result = message["result"] as? Object else { throw Problem("Codex could not read usage. Check your login and refresh.") }
-                return result
+                if let message = try? decode(row) { return message }
+                continue
             }
-            let chunk = output.fileHandleForReading.availableData
-            if chunk.isEmpty || buffer.count > 4_000_000 { break }
+            let chunk = try Channel.read(output.fileHandleForReading.fileDescriptor, until: end, cancelled: cancelled)
+            if chunk.isEmpty { break }
             buffer.append(chunk)
         }
         throw Problem("Codex stopped responding. Refresh to reconnect.")
     }
+    func request(_ method: String, _ params: Any = NSNull(), cancelled: () -> Bool = { false }) throws -> Object {
+        sequence += 1
+        try send(["id": sequence, "method": method, "params": params])
+        let end = Channel.now + 10
+        while true {
+            let message = try receive(until: end, cancelled: cancelled)
+            guard message["id"] as? Int == sequence else { continue }
+            guard let result = message["result"] as? Object else {
+                throw Problem(method == "account/login/start" ? "Codex could not start browser sign-in. Update Codex and retry." : "Codex could not read usage. Check your login and refresh.")
+            }
+            return result
+        }
+    }
+    func initialize(cancelled: () -> Bool = { false }) throws {
+        if sequence == 0 {
+            _ = try request("initialize", ["clientInfo": ["name": "token_monitor", "title": "Token Monitor", "version": version]], cancelled: cancelled)
+            try send(["method": "initialized"])
+        }
+    }
+    func signIn(cancelled: () -> Bool, open: (URL) -> Void) throws {
+        try initialize(cancelled: cancelled)
+        let start = try request("account/login/start", ["type": "chatgpt"], cancelled: cancelled)
+        guard let id = start["loginId"] as? String, !id.isEmpty,
+              let address = start["authUrl"] as? String, let url = URL(string: address),
+              url.scheme == "https", url.user == nil, url.password == nil,
+              let host = url.host?.lowercased(), ["auth.openai.com", "chatgpt.com", "auth.chatgpt.com"].contains(host)
+        else { throw Problem("Codex did not return a valid ChatGPT sign-in link. Update Codex and try again.") }
+        var finished = false
+        defer {
+            if !finished { try? send(["id": sequence + 1, "method": "account/login/cancel", "params": ["loginId": id]]) }
+        }
+        if cancelled() { throw CancellationError() }
+        open(url)
+        let end = Channel.now + 240
+        while true {
+            let event = try receive(until: end, cancelled: cancelled)
+            guard event["method"] as? String == "account/login/completed",
+                  let params = event["params"] as? Object, params["loginId"] as? String == id else { continue }
+            finished = true
+            guard params["success"] as? Bool == true else { throw Problem("ChatGPT sign-in did not finish. Try again.") }
+            return
+        }
+    }
     func read() throws -> Reading {
         let timeout = Command.deadline(process, seconds: 20)
         defer { timeout.cancel() }
-        if sequence == 0 {
-            _ = try request("initialize", ["clientInfo": ["name": "token_monitor", "title": "Token Monitor", "version": version]])
-            try send(["method": "initialized"])
-        }
+        try initialize()
         let account = try request("account/read", ["refreshToken": false])
         guard let info = account["account"] as? Object else { throw Problem("Sign in with ChatGPT from Edit.") }
         var reading = try Reading.parse(request("account/rateLimits/read"), codex: true)
@@ -161,6 +229,17 @@ final class Provider: @unchecked Sendable {
     private var nextCheck = Date.distantPast
     private var lastAttempt = Date.distantPast
     private var unavailable = false
+    init(verified: Object? = nil) {
+        if let verified {
+            identity = verified
+            checked = Date()
+        }
+    }
+    static func snapshot(_ file: URL) throws -> Reading {
+        let attrs = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
+        guard attrs.isRegularFile == true, (attrs.fileSize ?? 0) < 2_000_000 else { throw Problem("Choose a usage JSON file under 2 MB.") }
+        return try Reading.parse(decode(Data(contentsOf: file)), date: attrs.contentModificationDate ?? Date())
+    }
     func read(_ account: Account, force: Bool) throws -> Reading {
         dispatchPrecondition(condition: .onQueue(queue))
         if account.source == .codex {
@@ -183,11 +262,15 @@ final class Provider: @unchecked Sendable {
         if account.source == .claude && (force || Date() >= nextCheck) {
             lastAttempt = Date()
             unavailable = true
-            if identityError == nil, let result = try? ClaudeUsage.read(Command(account)) {
-                lastLive = result
-                unavailable = false
+            if identityError == nil {
+                do {
+                    if let result = try ClaudeUsage.read(Command(account)) {
+                        lastLive = result
+                        unavailable = false
+                    }
+                } catch { identityError = error.localizedDescription }
             }
-            nextCheck = Date().addingTimeInterval(300)
+            nextCheck = Date().addingTimeInterval(unavailable ? 60 : 300)
             if !unavailable, let reset = lastLive?.windows.compactMap(\.reset).min() {
                 nextCheck = min(nextCheck, reset.addingTimeInterval(1))
             }
@@ -198,10 +281,7 @@ final class Provider: @unchecked Sendable {
         } else if account.source == .claude && !fm.fileExists(atPath: account.snapshot.path) {
             reading.error = "Connect tracking in Edit, then run /usage in Claude Code."
         } else {
-            let file = account.snapshot
-            let attrs = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
-            guard attrs.isRegularFile == true, (attrs.fileSize ?? 0) < 2_000_000 else { throw Problem("Choose a usage JSON file under 2 MB.") }
-            reading = try Reading.parse(decode(Data(contentsOf: file)), date: attrs.contentModificationDate ?? Date())
+            reading = try Self.snapshot(account.snapshot)
         }
         if account.source == .claude {
             reading.email = identity["email"] as? String ?? ""

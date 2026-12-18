@@ -15,6 +15,9 @@ private final class UsagePanel: NSPanel {
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
     private var reminder: Task<Void, Never>?
+    private var preferredCorner: NSPoint?
+    private let positionKey = "TokenMonitor.panelTopLeft"
+    private var positioning = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -45,9 +48,20 @@ private final class UsagePanel: NSPanel {
         panel.hasShadow = true
         panel.isExcludedFromWindowsMenu = true
         panel.hidesOnDeactivate = false
+        panel.isMovable = true
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         panel.contentView = host
-        model.$feedback.receive(on: RunLoop.main).sink { [weak self] _ in
+        if !testing, let point = UserDefaults.standard.string(forKey: positionKey) {
+            preferredCorner = NSPointFromString(point)
+        }
+        NotificationCenter.default.publisher(for: .monitorDragged, object: panel)
+            .sink { [weak self] _ in self?.rememberPosition() }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSWindow.didMoveNotification, object: panel)
+            .sink { [weak self] _ in
+                guard let self, !self.positioning, NSEvent.pressedMouseButtons & 1 != 0 else { return }
+                self.rememberPosition()
+            }.store(in: &subscriptions)
+        model.$feedback.combineLatest(model.$listHeight, model.$warning).receive(on: RunLoop.main).sink { [weak self] _ in
             if let self, self.panel.isVisible { self.layout() }
         }.store(in: &subscriptions)
         model.$prefs.receive(on: RunLoop.main).sink { [weak self] _ in
@@ -75,7 +89,7 @@ private final class UsagePanel: NSPanel {
     @objc private func click() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             let menu = NSMenu()
-            for (text, action) in [("Show Token Monitor", #selector(show)), ("Refresh now", #selector(refresh)), ("Quit Token Monitor", #selector(quit))] {
+            for (text, action) in [("Show Token Monitor", #selector(show)), ("Refresh now", #selector(refresh)), ("Reset panel position", #selector(resetPosition)), ("Quit Token Monitor", #selector(quit))] {
                 menu.addItem(withTitle: text, action: action, keyEquivalent: "").target = self
             }
             if let button = item.button {
@@ -87,6 +101,16 @@ private final class UsagePanel: NSPanel {
     }
 
     @objc private func refresh() { model.refresh(force: true) }
+    private func rememberPosition() {
+        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        preferredCorner = corner
+        if !testing { UserDefaults.standard.set(NSStringFromPoint(corner), forKey: positionKey) }
+    }
+    @objc private func resetPosition() {
+        preferredCorner = nil
+        if !testing { UserDefaults.standard.removeObject(forKey: positionKey) }
+        show()
+    }
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func show() {
         NSApp.activate(ignoringOtherApps: true)
@@ -106,11 +130,21 @@ private final class UsagePanel: NSPanel {
     private func layout() {
         guard let button = item.button, let bar = button.window,
               let screen = bar.screen ?? NSScreen.main else { return }
-        let area = screen.visibleFrame
         let center = bar.convertToScreen(button.convert(button.bounds, to: nil)).midX
         let size = host.fittingSize
-        let x = max(area.minX + 6, min(center - size.width/2, area.maxX - size.width - 6))
-        panel.setFrame(NSRect(x: floor(x), y: area.maxY - size.height - 5,
+        var area = screen.visibleFrame
+        var corner = NSPoint(x: floor(center - size.width/2), y: area.maxY - 5)
+        if let saved = preferredCorner, let display = NSScreen.screens.first(where: {
+            $0.frame.contains(NSPoint(x: saved.x + 8, y: saved.y - 8))
+        }) {
+            area = display.visibleFrame
+            corner = saved
+        }
+        let x = max(area.minX, min(corner.x, area.maxX - size.width))
+        let y = max(area.minY, min(corner.y, area.maxY) - size.height)
+        positioning = true
+        defer { positioning = false }
+        panel.setFrame(NSRect(x: x, y: y,
                               width: size.width, height: size.height), display: true)
         panel.level = model.prefs.pinned ? .floating : .normal
     }
@@ -125,7 +159,9 @@ private final class UsagePanel: NSPanel {
             return
         }
         let window = NSWindow(contentViewController: NSHostingController(rootView: Editor(model: model, original: account)))
-        window.styleMask = [.titled, .closable]
+        window.styleMask = [.titled, .closable, .resizable]
+        window.contentMinSize = NSSize(width: 420, height: 330)
+        window.setContentSize(NSSize(width: 440, height: min(520, (panel.screen?.visibleFrame.height ?? 700) - 64)))
         window.title = "Token Monitor"
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -151,6 +187,19 @@ private final class UsagePanel: NSPanel {
             precondition(panel.isVisible && panel.frame.width == CGFloat(122 * columns + 22))
             precondition(panel.frame.height == CGFloat(122 * rows + 82))
         }
+        let area = panel.screen!.visibleFrame
+        let corner = NSPoint(x: area.minX + 60, y: area.maxY - 80)
+        panel.setFrameTopLeftPoint(corner)
+        NotificationCenter.default.post(name: .monitorDragged, object: panel)
+        model.feedback = true
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        precondition(abs(panel.frame.minX - corner.x) < 1 && abs(panel.frame.maxY - corner.y) < 1)
+        panel.orderOut(nil)
+        show()
+        precondition(abs(panel.frame.minX - corner.x) < 1)
+        resetPosition()
+        precondition(preferredCorner == nil)
+        print("PASS moved panel survives reflow and reopening, reset position")
         model.editing = Account()
         try? await Task.sleep(nanoseconds: 300_000_000)
         precondition(editor?.isVisible == true && !panel.isVisible)

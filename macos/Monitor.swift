@@ -32,6 +32,7 @@ struct Preferences: Codable {
     @Published var editing: Account?
     @Published var warning: String?
     @Published var feedback = false
+    @Published var listHeight: CGFloat = 0
     @Published var busy = Set<UUID>()
     private var providers = [UUID: Provider]()
     private var last = Date.distantPast
@@ -61,14 +62,20 @@ struct Preferences: Codable {
         do { try JSONEncoder().encode(prefs).write(to: file, options: .atomic) }
         catch { warning = "Could not save settings." }
     }
-    func refresh(force: Bool = false) {
-        last = Date()
-        for account in prefs.accounts where !busy.contains(account.id) {
+    func refresh(force: Bool = false, only: UUID? = nil) {
+        if only == nil { last = Date() }
+        for account in prefs.accounts where !busy.contains(account.id) && (only == nil || only == account.id) {
             let id = account.id
             let provider = providers[id] ?? Provider()
             providers[id] = provider
             busy.insert(id)
             provider.queue.async {
+                if account.source == .claude, let saved = try? Provider.snapshot(account.snapshot), !saved.windows.isEmpty {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.providers[id] === provider, self.readings[id] == nil else { return }
+                        self.readings[id] = saved
+                    }
+                }
                 let result = Result { try provider.read(account, force: force) }
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.providers[id] === provider else { return }
@@ -89,12 +96,13 @@ struct Preferences: Codable {
         readings[id] = nil
         busy.remove(id)
     }
-    func update(_ a: Account) {
+    func update(_ a: Account, verified: Object? = nil) {
         forget(a.id)
         if let index = prefs.accounts.firstIndex(where: { $0.id == a.id }) { prefs.accounts[index] = a }
         else { prefs.accounts.append(a) }
         editing = nil
-        refresh(force: true)
+        providers[a.id] = Provider(verified: verified)
+        refresh(force: verified == nil, only: a.id)
     }
     func remove(_ id: UUID) {
         forget(id)
@@ -179,8 +187,8 @@ struct Tile: View {
                     Text(tier).font(.caption).foregroundStyle(.secondary).lineLimit(1).opacity(hover ? 0 : 1)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model.name(account)).font(.headline).lineLimit(1).truncationMode(.middle)
-                        Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(model.name(account)).font(.headline).fixedSize(horizontal: false, vertical: true)
+                        Text(summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.trailing, 20)
                     Spacer(minLength: 0)
                 }
@@ -197,11 +205,12 @@ struct Tile: View {
                 }
             }
             if !compact, let error = reading.error {
-                Text(error).font(.caption).foregroundColor(.orange).lineLimit(2)
+                Text(error).font(.caption).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
         }
         .padding(compact ? 10 : 14)
-        .frame(width: compact ? 114 : 358, height: compact ? 114 : 158)
+        .frame(width: compact ? 114 : 358, height: compact ? 114 : nil)
+        .frame(minHeight: compact ? 114 : 158)
         .background(theme[2], in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(reading.error == nil ? Color.secondary.opacity(0.18) : .orange, lineWidth: 1))
         .contentShape(Rectangle()).onHover { hover = $0 }

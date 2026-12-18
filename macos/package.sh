@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/TokenMonitor.csproj)
+version=0.9.1
 app="out/stage/Token Monitor.app"
 bin="$app/Contents/MacOS/TokenMonitor"
 res="$app/Contents/Resources"

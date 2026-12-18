@@ -4,7 +4,7 @@ import Darwin
 enum ClaudeUsage {
     // Use the signed-in CLI's built-in /usage command in a private terminal.
     // No stdin is sent and terminal output stays in memory.
-    static func read(_ command: Command) throws -> Reading? {
+    static func read(_ command: Command, timeout: Double = 6) throws -> Reading? {
         var master: Int32 = -1, slave: Int32 = -1
         var size = winsize(ws_row: 55, ws_col: 160, ws_xpixel: 0, ws_ypixel: 0)
         guard openpty(&master, &slave, nil, nil, &size) == 0 else { return nil }
@@ -12,7 +12,7 @@ enum ClaudeUsage {
         let terminal = FileHandle(fileDescriptor: slave, closeOnDealloc: true)
         let p = Process()
         p.executableURL = command.url
-        var settings = try decode(Data(command.options[1].utf8))
+        var settings = command.options.count >= 2 ? try decode(Data(command.options[1].utf8)) : Object()
         settings["remoteControlAtStartup"] = false
         settings["disableAllHooks"] = true
         let json = try JSONSerialization.data(withJSONObject: settings)
@@ -24,34 +24,45 @@ enum ClaudeUsage {
         environment["DISABLE_AUTOUPDATER"] = "1"
         p.environment = environment
         p.currentDirectoryURL = storage.appendingPathComponent("Workspace")
+        try fm.createDirectory(at: p.currentDirectoryURL!, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         p.standardOutput = terminal
         p.standardInput = terminal
         p.standardError = terminal
         try p.run()
         try? terminal.close()
         defer {
-            if p.isRunning { p.terminate() }
+            Channel.stop(p)
             try? input.close()
         }
-        let end = ProcessInfo.processInfo.systemUptime + 12
+        let end = Channel.now + timeout
         var buffer = Data()
-        var descriptor = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
-        while buffer.count < 500000 && ProcessInfo.processInfo.systemUptime < end {
-            if poll(&descriptor, 1, 400) > 0 {
-                guard descriptor.revents & Int16(POLLIN) != 0,
-                      let data = try input.read(upToCount: 16384), !data.isEmpty else { break }
-                buffer.append(data)
-            } else if let result = parse(String(decoding: buffer, as: UTF8.self)) {
-                return result
-            } else if !p.isRunning { break }
+        // Claude redraws a spinner while the Usage tab is open. Parse the
+        // screen as soon as limits arrive, without waiting for a quiet period.
+        var nextParse = 0.0
+        while buffer.count < 500000 && Channel.now < end {
+            guard let data = try? Channel.read(master, until: min(end, Channel.now + 0.12)) else {
+                if buffer.isEmpty { continue }
+                if let result = parse(String(decoding: buffer, as: UTF8.self)) { return result }
+                continue
+            }
+            if data.isEmpty { break }
+            buffer.append(data)
+            if Channel.now >= nextParse {
+                nextParse = Channel.now + 0.1
+                let screen = String(decoding: buffer, as: UTF8.self)
+                if let result = parse(screen) { return result }
+                if screen.contains("Do you trust the files") || screen.contains("trust this folder") {
+                    throw Problem("Open Claude Code from Edit and review its workspace prompt. Then refresh.")
+                }
+            }
         }
         return parse(String(decoding: buffer, as: UTF8.self))
     }
 
     static func parse(_ output: String) -> Reading? {
-        let text = output.replacingOccurrences(of: #"\x1b\[[0-?]*[ -/]*[@-~]|\s+"#, with: "", options: .regularExpression).lowercased()
+        let text = output.replacingOccurrences(of: #"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\s+"#, with: "", options: .regularExpression).lowercased()
         guard let first = text.range(of: "currentsession", options: .backwards),
-              let second = text.range(of: "currentweek(allmodels)", range: first.upperBound..<text.endIndex) else { return nil }
+              let second = text.range(of: #"currentweek(?:\(allmodels\))?"#, options: .regularExpression, range: first.upperBound..<text.endIndex) else { return nil }
         let now = Date()
         func window(_ section: Substring, _ minutes: Int) -> Quota? {
             guard let m = section.prefix(300).prefixMatch(of: #/^[^0-9%]{0,180}(\d{1,3}(?:\.\d+)?)%used/#),

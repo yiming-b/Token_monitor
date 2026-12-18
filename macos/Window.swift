@@ -1,5 +1,30 @@
 import SwiftUI
 
+private struct DragSurface: NSViewRepresentable {
+    final class Surface: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            let old = window.frame.origin
+            window.performDrag(with: event)
+            if window.frame.origin != old {
+                NotificationCenter.default.post(name: .monitorDragged, object: window)
+            }
+        }
+    }
+    func makeNSView(context: Context) -> Surface { Surface() }
+    func updateNSView(_ view: Surface, context: Context) {}
+}
+
+extension Notification.Name {
+    static let monitorDragged = Notification.Name("TokenMonitorDragged")
+}
+
+private struct ListHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
 struct Dashboard: View {
     @ObservedObject var model: Monitor
     @State private var showRate = false
@@ -9,6 +34,7 @@ struct Dashboard: View {
     var theme: Theme { model.prefs.theme }
     var columns: Int {
         let count = model.prefs.accounts.count
+        if !compact && model.listHeight > 0 { return min(520, model.listHeight) }
         return compact ? (count == 4 ? 2 : min(3, max(1, count))) : 1
     }
     var narrow: Bool { compact && columns < 3 }
@@ -19,12 +45,18 @@ struct Dashboard: View {
         return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
     }
     var banner: some View {
-        HStack(spacing: tiny ? 3 : 12) {
-            if !narrow {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 25, height: 25)
-                Text("Token Monitor").font(.system(size: 14, weight: .semibold))
+        HStack(spacing: tiny ? 5 : 11) {
+            HStack(spacing: 8) {
+                if !narrow {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 25, height: 25)
+                    Text("Token Monitor").font(.system(size: 14, weight: .semibold))
+                } else {
+                    Image(systemName: "line.3.horizontal").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
             }
-            if !tiny { Spacer(minLength: 0) }
+            .frame(minWidth: 16, maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(DragSurface()).help("Drag to move Token Monitor")
             Button { model.editing = Account() } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "plus")
@@ -33,7 +65,6 @@ struct Dashboard: View {
                     .padding(.horizontal, tiny ? 6 : 9).padding(.vertical, 4).background(Color.mint, in: RoundedRectangle(cornerRadius: 6))
                     .foregroundColor(theme[0])
             }.help("Add account").accessibilityLabel("Add account")
-            if narrow { Spacer(minLength: 0) }
             Button { model.prefs.compact.toggle() } label: {
                 Image(systemName: compact ? "list.bullet" : "square.grid.2x2")
             }.help(compact ? "Detailed view" : "Compact view")
@@ -51,7 +82,7 @@ struct Dashboard: View {
                 .help("Hide panel")
         }
         .buttonStyle(.plain).foregroundColor(.white)
-        .padding(.horizontal, tiny ? 9 : 15)
+        .padding(.horizontal, tiny ? 6 : 15)
         .frame(height: compact ? 34 : 48).background(theme[0])
     }
     var rateEditor: some View {
@@ -85,7 +116,7 @@ struct Dashboard: View {
             }
             Spacer()
             Button { model.refresh(force: true) } label: { Image(systemName: "arrow.clockwise") }
-                .help("Refresh now").keyboardShortcut("r").disabled(!model.busy.isEmpty)
+                .help("Refresh now").keyboardShortcut("r").disabled(model.busy.count == model.prefs.accounts.count)
             Button {
                 manual = seconds == 0
                 interval = String(manual ? 60 : seconds)
@@ -108,7 +139,13 @@ struct Dashboard: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(compact ? 114 : 358), spacing: 8), count: columns), spacing: 8) {
                         ForEach(model.prefs.accounts) { account in Tile(model: model, account: account) }
                     }.padding(.vertical, 12).frame(maxWidth: .infinity)
-                }.frame(height: height).scrollIndicators(.hidden)
+                    .background(GeometryReader { geo in
+                        Color.clear.preference(key: ListHeight.self, value: compact ? 0 : ceil(geo.size.height))
+                    })
+                }.frame(height: height)
+                .onPreferenceChange(ListHeight.self) { value in
+                    if model.listHeight != value { model.listHeight = value }
+                }
             }
             if let warning = model.warning { Text(warning).font(.caption).foregroundColor(.orange).padding(.horizontal) }
             footer

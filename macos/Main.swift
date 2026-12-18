@@ -52,6 +52,17 @@ struct Launcher {
         precondition(compact < detail)
     }
     _ = try render(Editor(model: model, original: Account()), "editor")
+    model.prefs.compact = false
+    model.prefs.theme = .light
+    model.readings[accounts[0].id]?.error = "This is a long message to check wrapping. The last line needs to be visible, even when the full text spans three or more lines in the card. Try again after signing in."
+    model.readings[accounts[0].id]?.email = "an-extra-long-example-name-for-an-account-at-a-university@example.com"
+    _ = try render(Dashboard(model: model), "wrap")
+    _ = try render(Editor(model: model, original: accounts[1]), "claude-editor")
+    model.prefs.compact = true
+    model.prefs.accounts = [accounts[1]]
+    model.feedback = true
+    _ = try render(Dashboard(model: model), "tiny")
+    model.prefs.accounts = accounts
     precondition(model.reorder(accounts[0].id.uuidString, over: accounts[2].id))
     precondition(model.prefs.accounts.last == accounts[0])
     print("PASS SwiftUI layouts, themes, account editor and reordering")
@@ -95,6 +106,45 @@ func testProviders() throws {
         precondition(data.email == "member@example.com" && data.tier == "plus" && data.windows.first?.remaining == 82)
     }
     print("PASS two refreshes on one isolated Codex subprocess")
+    let login = dir.appendingPathComponent("mock-login")
+    let loginScript = #"""
+    #!/bin/sh
+    set -eu
+    test "$1" = app-server
+    read -r init
+    echo '{"id":1,"result":{}}'
+    read -r initialized
+    read -r start
+    echo "$start" | grep -q 'chatgpt' || exit 1
+    echo '{"id":2,"result":{"type":"chatgpt","loginId":"test","authUrl":"https://auth.openai.com/test"}}'
+    echo '{"method":"account/login/completed","params":{"loginId":"other","success":false}}'
+    echo '{"method":"account/login/completed","params":{"loginId":"test","success":true}}'
+    read -r end
+    """#
+    try loginScript.write(to: login, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: login.path)
+    var opened: URL?
+    try RPC(Command(executable: login)).signIn(cancelled: { false }) { opened = $0 }
+    precondition(opened?.absoluteString == "https://auth.openai.com/test")
+    print("PASS browser URL handoff and matching completion")
+    let claude = dir.appendingPathComponent("mock-claude")
+    let streaming = #"""
+    #!/bin/sh
+    printf '\033[1mCurrent session\033[0m\n 25%% used\nCurrent week (all models)\n 9%% used\n'
+    while true; do printf '\033[1G.'; sleep 0.05; done
+    """#
+    try streaming.write(to: claude, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: claude.path)
+    let start = Channel.now
+    let result = try ClaudeUsage.read(Command(executable: claude), timeout: 4)
+    precondition(result?.windows.map(\.remaining) == [75,91] && Channel.now - start < 2)
+    let silent = dir.appendingPathComponent("silent")
+    try "#!/bin/sh\nexec sleep 12\n".write(to: silent, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: silent.path)
+    let began = Channel.now
+    let empty = try ClaudeUsage.read(Command(executable: silent), timeout: 0.4)
+    precondition(empty == nil && Channel.now - began < 2)
+    print("PASS live terminal redraw and silent process timeout")
     let account = Account(source: .claude, path: dir.path)
     let settings = dir.appendingPathComponent("settings.json")
     try Data(#"{"theme":"dark"}"#.utf8).write(to: settings)
