@@ -2,6 +2,12 @@
 
 A desktop gadget for **Windows x64** and **macOS 13 or later** (Apple silicon and Intel). Cards show remaining usage across accounts and adapt to the windows each provider reports, including five-hour, weekly and 30-day allowances.
 
+Token Monitor starts quietly. Click the icon in the **Windows notification area** (check the hidden icons arrow) or the **Mac menu bar** to open the panel. Launching the app again also opens it. There is no separate taskbar or Dock button.
+
+- Click the icon again, use **×**, or press **Esc** to hide the panel. Click away to dismiss it when unpinned. Refresh continues in the background.
+- Right-click the icon for **Show Token Monitor**, **Refresh now** or **Quit Token Monitor**. On a Mac, Control-click also opens this menu. Quit before installing an update.
+- The compact panel fits one tile for one account, two across for two, and a 2 × 2 grid for four. Other counts use three columns and add rows as needed. Large lists scroll. The smallest layout uses **+** for Add and a clock icon for refresh settings.
+
 ![Compact three-account layout with simulated readings](docs/compact-Light.png)
 
 ![Compact view in Midnight](docs/compact-Midnight.png)
@@ -31,7 +37,7 @@ Install the corresponding Codex or Claude Code CLI on each computer for live tra
 
 ## Windows quick start
 
-Open **Token Monitor** from the desktop shortcut. The gadget starts with the default Codex profile and a one-minute refresh interval.
+Start **Token Monitor** from the desktop or Start menu, then click its notification area icon. The gadget starts with the default Codex profile and a one-minute refresh interval.
 
 - Use **+ Add** in the title bar to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
 - Choose **Light**, **Midnight**, **Forest** or **Plum** from the palette button in the title bar. The gadget remembers your theme and view after you close it.
@@ -41,7 +47,7 @@ Open **Token Monitor** from the desktop shortcut. The gadget starts with the def
 - Drag a card to reorder it, including between rows in compact view. Drop to save, or press Escape to cancel. With the pencil focused, use **Ctrl+Up** and **Ctrl+Down** to move by row. In compact view, **Ctrl+Left** and **Ctrl+Right** move one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
 - Click the **clock** at the bottom to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
-- Drag the dark title bar to move the gadget. The pin toggles always-on-top. Closing the window stops polling.
+- The panel opens near the bottom right of the screen. Drag the dark title bar to move it. Pin it to keep it visible while working in other apps.
 
 The percentages reflect subscription rate limits. These limits can vary by model and plan, so the app does not infer an exact token count. A dash means the window is unavailable or has passed its reset time. After a failed check, any previous reading carries a warning and its original timestamp.
 
