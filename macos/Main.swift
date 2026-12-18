@@ -13,9 +13,44 @@ struct Launcher {
         }
         if args.contains("--self-test") {
             try testProviders()
+            try testViews()
             return
         }
+        MonitorApp.main()
     }
+}
+
+@MainActor func testViews() throws {
+    _ = NSApplication.shared
+    let model = Monitor(preview: true)
+    let accounts = [Account(), Account(source: .claude), Account()]
+    model.prefs.accounts = accounts
+    for (i, a) in accounts.enumerated() {
+        let quotas = i == 2 ? [Quota(minutes: 43200, remaining: 100, reset: Date().addingTimeInterval(2220000))] :
+            [Quota(minutes: 300, remaining: i == 0 ? 86 : 19, reset: Date().addingTimeInterval(7400)),
+             Quota(minutes: 10080, remaining: i == 0 ? 48 : 8, reset: Date().addingTimeInterval(340000))]
+        model.readings[a.id] = Reading(windows: quotas, email: "member\(i)@example.com", tier: ["Edu Plus","Team","Free"][i], date: Date())
+    }
+    func render<V: View>(_ view: V, _ name: String) throws -> CGFloat {
+        let host = NSHostingView(rootView: view)
+        host.frame.size = host.fittingSize
+        host.layoutSubtreeIfNeeded()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw Problem("Unable to render view") }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "out/mac-\(name).png"))
+        return host.bounds.height
+    }
+    let detail = try render(Dashboard(model: model), "detail")
+    model.prefs.compact = true
+    for theme in Theme.allCases {
+        model.prefs.theme = theme
+        let compact = try render(Dashboard(model: model), theme.rawValue)
+        precondition(compact < detail)
+    }
+    _ = try render(Editor(model: model, original: Account()), "editor")
+    precondition(model.reorder(accounts[0].id.uuidString, over: accounts[2].id))
+    precondition(model.prefs.accounts.last == accounts[0])
+    print("PASS SwiftUI layouts, themes, account editor and reordering")
 }
 
 func testProviders() throws {
