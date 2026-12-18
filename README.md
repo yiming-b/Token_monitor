@@ -4,7 +4,7 @@ A desktop gadget for **Windows x64** and **macOS 13 or later** (Apple silicon an
 
 Token Monitor starts quietly. Click the icon in the **Windows notification area** (check the hidden icons arrow) or the **Mac menu bar** to open the panel. Launching the app again also opens it. There is no separate taskbar or Dock button.
 
-- Click the icon again, use **×**, or press **Esc** to hide the panel. Click away to dismiss it when unpinned. Refresh continues in the background.
+- Look for the coin inside a monitor. The feedback address at the bottom disappears after 12 seconds. Click the icon again, use **×**, or press **Esc** to hide the panel. Click away to dismiss it when unpinned. Refresh continues in the background.
 - Right-click the icon for **Show Token Monitor**, **Refresh now** or **Quit Token Monitor**. On a Mac, Control-click also opens this menu. Quit before installing an update.
 - The compact panel fits one tile for one account, two across for two, and a 2 × 2 grid for four. Other counts use three columns and add rows as needed. Large lists scroll. The smallest layout uses **+** for Add and a clock icon for refresh settings.
 
@@ -30,7 +30,7 @@ Install the corresponding Codex or Claude Code CLI on each computer for live tra
 ![Mac compact preview with simulated readings](docs/mac-Light.png)
 
 - Use **+ Add** to choose a provider. Start with **Use this Mac’s login**, or choose **New login** for a separate browser sign-in. For Claude, finish the Terminal and browser steps, then click **Check login**. Save the card. Codex is detected in common Homebrew and local binary directories or in the Codex app.
-- For Claude, choose **Connect tracking** and review the opt-in prompt. This backs up the profile settings and adds a status line only if there is no custom one. Open Claude Code from the editor and run `/usage`. Refresh reads the last snapshot. On either platform Claude controls when it sends new usage data.
+- For Claude, **Refresh** asks Claude Code for its current usage. Choose **Connect tracking** for additional status-line updates. This backs up the profile settings and adds a status line only if there is no custom one.
 - Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the palette to choose a theme and the pin to keep the window on top.
 - Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
 - Settings and new profiles live in `~/Library/Application Support/TokenMonitor`. Existing CLI profiles remain in their original locations. Before uninstalling, choose **Disconnect tracking** in each connected Claude card. Quit and remove the app from Applications. Removing a card or uninstalling leaves login data intact.
@@ -71,15 +71,15 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 
 ### Claude Code
 
-For the first reading, click **Open Claude Code**, enter `/usage` in the new terminal, then refresh the gadget. Once a reading arrives, the button disappears from the card. Use **Pencil → Open Claude Code** for future updates. This reads subscription limits without sending a model prompt.
+On both platforms, startup and manual Refresh run Claude Code’s built-in [`/usage` command](https://code.claude.com/docs/en/commands) in a hidden terminal for a signed-in subscription. No model prompt is sent. Only readings and reset times are used. The terminal output is kept in memory. Automatic refresh checks for newer status-line readings at the selected interval and normally runs the CLI usage check at most once every five minutes, or after a reported reset.
 
-The time beside Refresh indicates when Claude last reported usage. With multiple Claude accounts, it shows the oldest reading. Hover there for each account’s local date and time. The gadget caches Claude login details in memory for five minutes so short refresh intervals do not start the CLI on every check.
+The time beside Refresh indicates when Claude last reported usage. With multiple Claude accounts, it shows the oldest reading. If the CLI is offline, needs setup, or displays an unsupported format, the app keeps the last successful timestamp and marks expired limits unavailable. It never assumes an expired limit is full. Check **Pencil → Open Claude Code** and run `/usage` if the live check fails. The parser expects English labels for the current session and all-model weekly allowance.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
-3. Use **Open Claude Code** on the new card to start the matching account, run `/usage`, then refresh. The gadget never sends prompts on your behalf.
+3. Click **Refresh**. If Claude needs interactive setup, open Claude Code for the matching account, complete setup, and refresh again.
 
-**If you see API Usage Billing**, close that session and launch a fresh one from the card. A custom API gateway can take priority over a browser login. Token Monitor checks for a Claude subscription login and uses [session-specific settings](https://code.claude.com/docs/en/settings) for its Claude commands. These select Anthropic’s first-party endpoint and clear gateway credentials, custom headers and model overrides in the child process. Managed settings still apply. Your normal terminal and global gateway configuration stay unchanged. Refreshing the gadget rereads the last local snapshot.
+**If you see API Usage Billing**, close that session and launch a fresh one from the card. A custom API gateway can take priority over a browser login. Token Monitor checks for a Claude subscription login and uses [session-specific settings](https://code.claude.com/docs/en/settings) for its Claude commands. These select Anthropic’s first-party endpoint and clear gateway credentials, custom headers and model overrides in the child process. Managed settings still apply. Your normal terminal and global gateway configuration stay unchanged.
 
 ![Claude Code connection options](docs/claude.png)
 
