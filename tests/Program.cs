@@ -217,13 +217,31 @@ static class Tests
         Check(((FrameworkElement)((FrameworkElement)meter.Parent).Parent).ActualWidth > 280,
             "single window uses full card width");
         Console.WriteLine($"Height {root.DesiredSize.Height} actual {root.ActualHeight}");
-        var bitmap = new RenderTargetBitmap((int)window.Width, (int)root.DesiredSize.Height, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(root);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
         Directory.CreateDirectory("out");
-        using var stream = File.Create("out/preview.png");
-        encoder.Save(stream);
+        void SavePreview(string filename)
+        {
+            Layout();
+            Layout();
+            var bitmap = new RenderTargetBitmap((int)window.Width, (int)Math.Ceiling(root.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = File.Create($"out/{filename}.png");
+            encoder.Save(stream);
+        }
+        SavePreview("preview");
+        window.SetCompact(true, false);
+        foreach (var theme in Enum.GetValues<WindowTheme>())
+        {
+            Themes.Apply(theme);
+            SavePreview($"compact-{theme}");
+            Check(cards.All(c => Math.Abs(c.ActualHeight - c.ActualWidth) < .1 && c.ActualWidth is > 100 and < 125),
+                $"square compact cards in {theme}");
+        }
+        window.SetCompact(false, false);
+        Themes.Apply(WindowTheme.Midnight);
+        SavePreview("detailed-dark");
+        Themes.Apply(WindowTheme.Light);
     }
 
     static IEnumerable<DependencyObject> Descendants(DependencyObject root)

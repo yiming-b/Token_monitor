@@ -170,7 +170,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.5.0"
+                        version = "0.6.0"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);

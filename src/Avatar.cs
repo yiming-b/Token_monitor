@@ -37,14 +37,18 @@ static class Avatar
         {
             var glyph = Glyph("\uE8A5", 19, Blue);
             glyph.HorizontalAlignment = HorizontalAlignment.Center;
-            badge.Background = Color("#E7EEFB");
+            badge.Background = Color(Tint);
             badge.Child = glyph;
         }
         else
         {
             RenderOptions.SetBitmapScalingMode(badge, BitmapScalingMode.HighQuality);
             if (custom) badge.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
-            else badge.Child = new Image { Source = image, Margin = new Thickness(3) };
+            else
+            {
+                badge.Background = Color(White);
+                badge.Child = new Image { Source = image, Margin = new Thickness(3) };
+            }
         }
         return badge;
     }
@@ -87,7 +91,7 @@ sealed class PhotoCrop : Window
         Width = Side,
         Height = Side,
         ClipToBounds = true,
-        Background = Color("#E8EDF4"),
+        Background = Color(Track),
         Cursor = Cursors.SizeAll
     };
     readonly Slider zoom = new() { Minimum = 1, Maximum = 4, Value = 1, Width = 200 };
@@ -97,6 +101,7 @@ sealed class PhotoCrop : Window
     internal PhotoCrop(Window owner, BitmapSource photo)
     {
         Title = "Crop photo";
+        Background = Color(Paper);
         Owner = owner;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -136,7 +141,7 @@ sealed class PhotoCrop : Window
         controls.Margin = new Thickness(0, 14, 0, 16);
         body.Children.Add(controls);
         var ok = Button("Use photo", "Use square photo", () => DialogResult = true);
-        ok.Background = Color(Blue);
+        ok.Background = Color(Primary);
         ok.Foreground = Color(White);
         ok.IsDefault = true;
         var cancel = Button("Cancel", "Cancel", Close);

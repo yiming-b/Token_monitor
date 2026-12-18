@@ -56,7 +56,7 @@ sealed partial class Editor
                 copy.Children.Add(sub);
                 var item = Button(Row(Avatar.Badge(provider), copy, Glyph("\uE76C", 13)),
                     title, () => Details(provider));
-                item.Background = Color(White);
+                item.Background = Color(Surface);
                 item.Padding = new Thickness(12);
                 item.Margin = new Thickness(0, 4, 0, 4);
                 body.Children.Add(item);
@@ -193,7 +193,7 @@ sealed partial class Editor
                 body.Children.Add(Hint("Select a JSON file with usage percentages like these. Refresh reads the latest saved values."));
                 var example = Text("{\n  \"five_hour\": { \"used_percentage\": 15 },\n  \"seven_day\": { \"used_percentage\": 40 }\n}", 12, Muted);
                 example.FontFamily = new System.Windows.Media.FontFamily("Consolas");
-                body.Children.Add(Box(example, White, 8, new Thickness(10)));
+                body.Children.Add(Box(example, Surface, 8, new Thickness(10)));
             }
             else
             {
@@ -218,7 +218,7 @@ sealed partial class Editor
                         foreach (var action in new[] { use, signIn })
                         {
                             bool primary = available ? action == use : action == signIn;
-                            action.Background = Color(primary ? Blue : White);
+                            action.Background = Color(primary ? Primary : Surface);
                             action.Foreground = Color(primary ? White : Blue);
                             action.Margin = new Thickness(0, 0, 0, 7);
                             action.Padding = new Thickness(10, 10, 10, 10);

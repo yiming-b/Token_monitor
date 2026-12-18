@@ -110,7 +110,9 @@ static class Smoke
             if (File.ReadAllText(path).Contains("reader@example.com")) throw new Exception("Detected email persisted");
             Console.WriteLine("PASS automatic names, tier override, restore and metadata privacy");
             TestClaude(window, folder, settings);
+            Wait(() => HasText(window, "79%") && HasText(window, "63%"));
             TestOrder(window, path, settings);
+            TestCompact(window, path, settings);
         }
         catch { Console.WriteLine(string.Join(" | ", Find<TextBlock>(window).Select(b => b.Text))); throw; }
         finally { window.Close(); }
@@ -120,23 +122,64 @@ static class Smoke
         Console.WriteLine("PASS WPF manual refresh, edit, interval validation, automatic polling and account dialog");
     }
 
+    static void TestCompact(MonitorWindow window, string path, Settings settings)
+    {
+        var cards = Find<UsageCard>(window).ToList();
+        var initial = settings.Accounts.ToArray();
+        Click(window, "Compact view");
+        window.UpdateLayout();
+        if (cards.Count != 4 || !cards.All(c => Math.Abs(c.ActualHeight - c.ActualWidth) < 1))
+            throw new Exception("Tiles must be square");
+        var positions = cards.Select(c => c.TranslatePoint(new Point(50, 50), window)).ToArray();
+        if (positions[0].Y != positions[2].Y || positions[3].Y <= positions[0].Y)
+            throw new Exception("Expected three columns and a second row");
+        void Drag(int from, int to)
+        {
+            window.Drag.Begin(Find<UsageCard>(window).ElementAt(from), positions[from]);
+            window.Drag.Move(positions[to]);
+            window.Drag.Drop();
+            window.UpdateLayout();
+        }
+        Drag(0, 2);
+        if (settings.Accounts[2] != initial[0]) throw new Exception("Horizontal reorder failed");
+        Drag(2, 3);
+        if (settings.Accounts[3] != initial[0]) throw new Exception("Cross-row reorder failed");
+        Drag(3, 0);
+        if (!settings.Accounts.SequenceEqual(initial)) throw new Exception("Tile order failed to restore");
+        Click(window, "Window theme");
+        var choices = window.ThemePicker?.Child ?? throw new Exception("Missing theme picker");
+        Find<Button>(choices).Single(b => Equals(b.ToolTip, "Midnight"))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var persisted = Settings.Load(path);
+        if (!persisted.Compact || persisted.Theme != WindowTheme.Midnight || window.ThemePicker.IsOpen)
+            throw new Exception("View or theme did not persist");
+        if (cards[0].Background != UI.Color(UI.Surface)) throw new Exception("Theme did not repaint existing card");
+        Click(window, "Detailed view");
+        window.UpdateLayout();
+        if (Settings.Load(path).Compact || !Find<UsageCard>(window).SequenceEqual(cards) ||
+            !HasText(window, "79%")) throw new Exception("Lost card state on view toggle");
+        Console.WriteLine("PASS compact toggle, cross-row tile drag, theme picker and persisted settings");
+    }
+
     static void TestOrder(MonitorWindow window, string path, Settings settings)
     {
         window.UpdateLayout();
         var cards = Find<UsageCard>(window).ToList();
         var initial = settings.Accounts.ToArray();
-        window.Drag.Begin(cards[0], 30);
-        window.Drag.Move(200);
+        var top = cards[0].TranslatePoint(new Point(40, 30), window);
+        var next = cards[1].TranslatePoint(new Point(40, 30), window);
+        window.Drag.Begin(cards[0], top);
+        window.Drag.Move(next);
         window.Drag.Cancel();
         if (!settings.Accounts.SequenceEqual(initial)) throw new Exception("Cancelling reordered cards");
-        window.Drag.Begin(cards[0], 30);
-        window.Drag.Move(200);
+        window.Drag.Begin(cards[0], top);
+        window.Drag.Move(next);
         window.Drag.Drop();
         window.UpdateLayout();
         if (Settings.Load(path).Accounts[1] != initial[0] || Find<UsageCard>(window).ElementAt(1) != cards[0])
             throw new Exception("Reordering down failed");
-        window.Drag.Begin(cards[0], 200);
-        window.Drag.Move(30);
+        window.Drag.Begin(cards[0], next);
+        window.Drag.Move(top);
         window.Drag.Drop();
         if (!Settings.Load(path).Accounts.SequenceEqual(initial) || Find<UsageCard>(window).First() != cards[0])
             throw new Exception("Reordering up failed");

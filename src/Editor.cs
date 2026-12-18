@@ -18,7 +18,8 @@ sealed partial class Editor : Window
     {
         Owner = owner;
         Title = title;
-        Background = Color("#F3F6FA");
+        Background = Color(Paper);
+        Foreground = Color(Ink);
         Width = 416;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
@@ -34,7 +35,7 @@ sealed partial class Editor : Window
     static Button SaveButton()
     {
         var save = Button("Save", "Save changes", () => { });
-        save.Background = Color(Blue);
+        save.Background = Color(Primary);
         save.Foreground = Color(White);
         save.Width = 82;
         save.IsDefault = true;
@@ -84,6 +85,7 @@ sealed partial class Editor : Window
             Margin = new Thickness(0, 6, 0, 12)
         };
         var auto = new RadioButton { Content = "Automatically refresh every", IsChecked = interval != null };
+        manual.Foreground = auto.Foreground = Color(Ink);
         body.Children.Add(manual);
         body.Children.Add(auto);
         var value = new TextBox { Text = (interval ?? 60).ToString(), Width = 100, Padding = new Thickness(6), MaxLength = 8 };

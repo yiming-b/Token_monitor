@@ -2,7 +2,11 @@
 
 A small Windows x64 desktop gadget for tracking **remaining usage** across accounts. Cards adapt to the windows each provider reports, including five-hour, weekly and 30-day allowances. Hover over a reset countdown for the local date and time.
 
-![Example gadget with three accounts and simulated readings](docs/preview.png)
+![Compact three-account layout with simulated readings](docs/compact-Light.png)
+
+![Compact view in Midnight](docs/compact-Midnight.png)
+
+![Detailed view with simulated readings](docs/preview.png)
 
 *Example readings from the UI test.*
 
@@ -10,13 +14,14 @@ A small Windows x64 desktop gadget for tracking **remaining usage** across accou
 
 Open **Token Monitor** from the desktop shortcut. The gadget starts with the default Codex profile and a one-minute refresh interval.
 
+- Use **+ Add** in the title bar to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
+- Choose **Light**, **Midnight**, **Forest** or **Plum** from the palette button in the title bar. The gadget remembers your theme and view after you close it.
 - Leave **Display name** blank to use the sign-in email reported by Codex or Claude Code. Numbered defaults such as **ChatGPT_1** become fallbacks when no email is available. Custom labels take precedence.
 - Hover over a card or tab to its **pencil** to edit or remove it. Removing a card leaves the login intact. Clear the name or tier override to return to automatic detection.
 - The line under the display name shows the provider and detected subscription tier when available. In **Edit**, choose a tier or type your own. This label has no effect on your actual account, billing or limits.
-- Drag a card up or down to reorder it. Drop to save, or press Escape to cancel. With the pencil focused, **Ctrl+Up** and **Ctrl+Down** move the card one place.
+- Drag a card to reorder it, including between rows in compact view. Drop to save, or press Escape to cancel. With the pencil focused, use **Ctrl+Up** and **Ctrl+Down** to move by row. In compact view, **Ctrl+Left** and **Ctrl+Right** move one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
-- Click **Add account** and choose a provider. Each account uses a distinct profile or file. The display name is only a label.
-- Click the **clock** to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
+- Click the **clock** at the bottom to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
 - Drag the dark title bar to move the gadget. The pin toggles always-on-top. Closing the window stops polling.
 
 The percentages reflect subscription rate limits. These limits can vary by model and plan, so the app does not infer an exact token count. A dash means the window is unavailable or has passed its reset time. After a failed check, any previous reading carries a warning and its original timestamp.
@@ -115,4 +120,4 @@ Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) via
 - **Model.cs** defines accounts, settings, quota windows and normalization. Keep missing windows nullable.
 - **Providers.cs** defines `IUsageReader`. Implement `Identity`, `ReadAsync` and `Dispose`, then register the provider in the factory. For any tool that writes a snapshot, the existing file reader may be enough.
 - **Editor.cs** handles shared dialog controls and refresh settings. **AccountEditor.cs** handles provider choice and account setup. **Avatar.cs** draws badges and crops photos. **UsageCard.cs** draws each card.
-- **MonitorWindow.cs** manages the list, timers and provider lifetimes. **CardDrag.cs** handles drag previews and reordering. **ClaudeStatus.cs** handles the opt-in status line. Add fixtures and regression cases under **tests**.
+- **MonitorWindow.cs** manages the list, timers and provider lifetimes. **CardPanel.cs** arranges cards in a list or grid. **CardDrag.cs** handles drag previews and reordering. **Themes.cs** defines theme colors and the picker. **ClaudeStatus.cs** handles the opt-in status line. Add fixtures and regression cases under **tests**.

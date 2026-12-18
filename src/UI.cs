@@ -8,10 +8,13 @@ namespace TokenMonitor;
 
 static class UI
 {
-    public const string Ink = "#192A42", Muted = "#566A82", Navy = "#15263C",
-        Blue = "#2457A6", Green = "#10816F", White = "#FFFFFF", Alert = "#AC481D";
+    public const string Ink = "Ink", Muted = "Muted", Navy = "Header", Blue = "Link",
+        Surface = "Surface", Paper = "Paper", Edge = "Edge", Tint = "Tint", Track = "Track",
+        Primary = "Primary", White = "#FFFFFF", Alert = "Alert", Mark = "Mark",
+        ShortBar = "ShortBar", LongBar = "LongBar";
     public static SolidColorBrush Color(string value)
     {
+        if (Themes.Brushes.TryGetValue(value, out var themed)) return themed;
         var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(value)!;
         brush.Freeze();
         return brush;
@@ -36,6 +39,7 @@ static class UI
     public static Button Button(object content, string tip, Action click)
     {
         var button = new Button { Content = content, ToolTip = tip };
+        button.Foreground = Color(Blue);
         AutomationProperties.SetName(button, tip);
         button.Click += (_, _) => click();
         return button;
@@ -77,7 +81,7 @@ static class UI
         };
         open.ToolTip = "Open a subscription session. Run /usage to update the reading.";
         open.Margin = new Thickness(0, 9, 0, 0);
-        open.Background = Color("#EAF1FF");
+        open.Background = Color(Tint);
         open.HorizontalAlignment = HorizontalAlignment.Left;
         return open;
     }
@@ -112,7 +116,7 @@ static class UI
                 RadiusX = 2.5,
                 RadiusY = 2.5,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Fill = Color("#64E3C1"),
+                Fill = Color(Mark),
                 Margin = new Thickness(0, 0, 4, 0)
             });
         logo.Height = 24;

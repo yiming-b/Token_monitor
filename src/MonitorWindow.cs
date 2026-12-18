@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
@@ -10,13 +12,15 @@ namespace TokenMonitor;
 sealed class MonitorWindow : Window
 {
     readonly Settings settings;
-    readonly TextBlock status = Text("Refresh now (F5)", 12, Muted);
+    readonly TextBlock status = Text("Ready", 12, Muted);
     readonly TextBlock rate = Text("", 13, Muted, true);
-    readonly TextBlock snapshotTime = Text("", 11, Muted, true);
-    readonly TextBlock snapshotLabel = Text("Snapshot", 11, Muted);
-    readonly StackPanel snapshot = new() { Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
-    readonly Button pin, refresh;
-    readonly StackPanel cards = new();
+    readonly TextBlock snapshotTime = Text("", 12, Ink, true);
+    readonly TextBlock snapshotLabel = Text("Snapshot", 12, Muted);
+    readonly StackPanel snapshot = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    readonly Button pin, refresh, view, palette;
+    readonly CardPanel cards = new();
+    readonly ScrollViewer scroll;
+    internal Popup? ThemePicker { get; private set; }
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly List<Entry> entries = [];
     internal CardDrag Drag { get; }
@@ -59,6 +63,7 @@ sealed class MonitorWindow : Window
         this.lookupClaude = lookupClaude;
         this.settingsPath = settingsPath ?? Settings.FileName;
         this.settings = settings;
+        Themes.Apply(settings.Theme);
         Title = "Token Monitor";
         Width = 404;
         SizeToContent = SizeToContent.Height;
@@ -79,7 +84,7 @@ sealed class MonitorWindow : Window
             Top = bounds.Top + 24;
         }
         var root = new StackPanel();
-        var panel = Box(root, "#F3F6FA", 15, new Thickness());
+        var panel = Box(root, Paper, 15, new Thickness());
         panel.Margin = new Thickness(10);
         panel.Effect = new DropShadowEffect { ShadowDepth = 2, BlurRadius = 14, Opacity = .23 };
         Content = panel;
@@ -91,11 +96,18 @@ sealed class MonitorWindow : Window
             Save();
         }, White);
         SetPin();
-        var actions = Row(pin,
+        var add = Button(Row(Glyph("\uE710", 12, Navy), Text("  Add", 13, Navy, true)), "Add account", () => Edit(null));
+        add.Background = Color(Mark);
+        add.Padding = new Thickness(8, 5, 8, 5);
+        add.Margin = new Thickness(0, 1, 6, 1);
+        view = Icon("", "Switch view", () => SetCompact(!settings.Compact), White);
+        palette = Icon("\uE790", "Window theme", ShowThemes, White);
+        var actions = Row(add, view, palette, pin,
             Icon("\uE921", "Minimize", () => WindowState = WindowState.Minimized, White),
             Icon("\uE8BB", "Close", Close, White));
-        var title = Row(Logo(), Text(Title, 17, White, true));
-        var header = Box(Pair(title, actions), Navy, 0, new Thickness(18, 11, 10, 11));
+        foreach (var action in actions.Children.OfType<Button>().Skip(1)) action.Width = action.Height = 30;
+        var title = Row(Logo(), Text(Title, 15, White, true));
+        var header = Box(Pair(title, actions), Navy, 0, new Thickness(14, 9, 8, 9));
         header.CornerRadius = new CornerRadius(15, 15, 0, 0);
         header.MouseLeftButtonDown += (_, e) =>
         {
@@ -103,11 +115,9 @@ sealed class MonitorWindow : Window
         };
         root.Children.Add(header);
         refresh = Icon("\uE72C", "Refresh now (F5)", () => _ = Refresh(), Blue);
-        refresh.Background = Color("#E2EAF8");
-        refresh.ToolTip = status;
+        refresh.Background = Color(Tint);
         refresh.Margin = new Thickness(0, 0, 3, 0);
-        cards.Margin = new Thickness(13, 12, 13, 0);
-        var scroll = new ScrollViewer
+        scroll = new ScrollViewer
         {
             Content = cards,
             MaxHeight = Math.Clamp(bounds.Height - 210, 152, 545),
@@ -116,16 +126,12 @@ sealed class MonitorWindow : Window
         };
         root.Children.Add(scroll);
         Drag = new CardDrag(scroll, cards, Reorder);
-        var add = Button(Row(Glyph("\uE710", 13, White), Text("  Add account", 14, White, true)), "Add account", () => Edit(null));
-        add.Background = Color(Blue);
-        add.Padding = new Thickness(13, 7, 13, 7);
-        add.HorizontalAlignment = HorizontalAlignment.Left;
         var schedule = Button(Row(Glyph("\uE823", 14), rate), "Refresh settings", Schedule);
-        snapshotLabel.HorizontalAlignment = snapshotTime.HorizontalAlignment = HorizontalAlignment.Right;
+        snapshotTime.Margin = new Thickness(6, 0, 0, 0);
         snapshot.Children.Add(snapshotLabel);
         snapshot.Children.Add(snapshotTime);
-        var footer = Pair(add, Row(snapshot, refresh, schedule));
-        footer.Margin = new Thickness(13, 2, 6, 13);
+        var footer = Pair(Row(status, snapshot), Row(refresh, schedule));
+        footer.Margin = new Thickness(16, 1, 6, 10);
         root.Children.Add(footer);
         UpdateRate();
         Rebuild();
@@ -133,7 +139,7 @@ sealed class MonitorWindow : Window
         KeyDown += (_, e) =>
         {
             if (e.Key == Key.F5) _ = Refresh();
-            if (e.Key == Key.Escape) Drag.Cancel();
+            if (e.Key == Key.Escape) { Drag.Cancel(); if (ThemePicker != null) ThemePicker.IsOpen = false; }
         };
         SizeChanged += (_, _) =>
         {
@@ -154,6 +160,7 @@ sealed class MonitorWindow : Window
         Closing += (_, _) =>
         {
             closed = true;
+            if (ThemePicker != null) ThemePicker.IsOpen = false;
             Drag.Cancel();
             timer.Stop();
             foreach (var entry in entries) entry.Dispose();
@@ -161,9 +168,34 @@ sealed class MonitorWindow : Window
         };
     }
 
+    void ShowThemes()
+    {
+        if (ThemePicker?.IsOpen == true) { ThemePicker.IsOpen = false; return; }
+        ThemePicker = Themes.Picker(palette, settings.Theme, theme =>
+        {
+            settings.Theme = theme;
+            Themes.Apply(theme);
+            Save();
+        });
+        ThemePicker.IsOpen = true;
+    }
+
+    internal void SetCompact(bool compact, bool save = true)
+    {
+        Drag.Cancel();
+        settings.Compact = compact;
+        cards.SetView(compact);
+        view.Content = Glyph(compact ? "\uE8FD" : "\uE80A", 15, White);
+        var tip = compact ? "Detailed view" : "Compact view";
+        view.ToolTip = tip;
+        AutomationProperties.SetName(view, tip);
+        scroll.ScrollToTop();
+        if (save) Save();
+    }
+
     void SetPin()
     {
-        pin.Background = Color(Topmost ? "#39657B" : "#0015263C");
+        pin.Background = Color(Topmost ? "#3FFFFFFF" : "#00000000");
         pin.ToolTip = Topmost ? "Unpin window" : "Keep on top";
     }
 
@@ -189,7 +221,8 @@ sealed class MonitorWindow : Window
             Drag.Attach(entry.Card);
         }
         if (entries.Count == 0)
-            cards.Children.Add(Box(Text("Add an account to track its usage.", 14, Muted), White, 10, new Thickness(18)));
+            cards.Children.Add(Box(Text("Add an account to track its usage.", 14, Muted), Surface, 10, new Thickness(18)));
+        SetCompact(settings.Compact, false);
         UpdateSnapshot();
     }
 
@@ -198,9 +231,10 @@ sealed class MonitorWindow : Window
         var readings = entries.Select(e => e.Card).Where(c => c.SnapshotTime.HasValue)
             .OrderBy(c => c.SnapshotTime).ToList();
         snapshot.Visibility = readings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        status.Visibility = readings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (readings.Count == 0) return;
         var oldest = readings[0].SnapshotTime!.Value.ToLocalTime();
-        snapshotLabel.Text = readings.Count > 1 ? "Oldest" : "Snapshot";
+        snapshotLabel.Text = readings.Count > 1 ? "Oldest snapshot" : "Snapshot";
         snapshotTime.Text = oldest.ToString(oldest.Date == DateTime.Today ? "HH:mm:ss" : "MMM d HH:mm");
         snapshot.ToolTip = "Claude Code snapshots\n" + string.Join("\n", readings.Select(c =>
             $"{c.DisplayName} · {c.SnapshotTime!.Value.ToLocalTime():MMM d, yyyy HH:mm:ss}"));
@@ -267,7 +301,8 @@ sealed class MonitorWindow : Window
         busy = false;
         UpdateSnapshot();
         refresh.IsEnabled = true;
-        status.Text = entries.Count == 0 ? "Refresh now (F5)" : $"Refresh now (F5) · Checked {DateTime.Now:HH:mm:ss}";
+        status.Text = entries.Count == 0 ? "" : $"Checked {DateTime.Now:HH:mm:ss}";
+        refresh.ToolTip = $"Refresh now (F5) · Checked {DateTime.Now:HH:mm:ss}";
         next = started.AddSeconds(settings.Seconds ?? 0);
         if (pending) { pending = false; await Refresh(); }
     }

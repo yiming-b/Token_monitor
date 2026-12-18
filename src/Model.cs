@@ -24,14 +24,14 @@ record Account(Source Source, string Name, string Path = "", string? Photo = nul
     public string DisplayName(string? login) =>
         UsesLogin && !string.IsNullOrWhiteSpace(login) ? login.Trim() : Name;
 
-    public string Subtitle(string? plan)
+    public string? TierLabel(string? plan)
     {
-        if (!string.IsNullOrWhiteSpace(Tier)) return $"{Label} · {Tier}";
-        if (string.IsNullOrWhiteSpace(plan) || plan is "unknown" or "other") return Label;
+        if (!string.IsNullOrWhiteSpace(Tier)) return Tier;
+        if (string.IsNullOrWhiteSpace(plan) || plan is "unknown" or "other") return null;
         var words = plan.Trim().Replace('_', ' ').Replace('-', ' ');
-        var tier = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(words);
-        return $"{Label} · {tier}";
+        return System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(words);
     }
+    public string Subtitle(string? plan) => TierLabel(plan) is string tier ? $"{Label} · {tier}" : Label;
 
     [JsonIgnore]
     public bool IsFile => Source is Source.File or Source.Gemini;
@@ -85,6 +85,8 @@ record Settings
     public List<Account> Accounts { get; set; } = [new(Source.Codex, "ChatGPT_1")];
     public int? Seconds { get; set; } = 60;
     public bool Pinned { get; set; }
+    public bool Compact { get; set; }
+    public WindowTheme Theme { get; set; }
     public double? Left { get; set; }
     public double? Top { get; set; }
 
@@ -101,7 +103,7 @@ record Settings
     {
         if (!File.Exists(path)) return new();
         var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Options);
-        if (s == null || s.Seconds is < 1 or > 3600 || s.Accounts == null ||
+        if (s == null || !Enum.IsDefined(s.Theme) || s.Seconds is < 1 or > 3600 || s.Accounts == null ||
             s.Accounts.Any(a => a == null || !Enum.IsDefined(a.Source) || string.IsNullOrWhiteSpace(a.Name)
                 || a.Path == null || (a.IsFile && a.Path.Length == 0)
                 || (a.Path.Length != 0 && !Path.IsPathFullyQualified(a.Path))) ||
@@ -137,6 +139,8 @@ static class Atomic
 
 record Quota(int Minutes, double Remaining, DateTimeOffset? Reset)
 {
+    public string ShortLabel => Minutes % 1440 == 0 ? $"{Minutes / 1440}d" :
+        Minutes % 60 == 0 ? $"{Minutes / 60}h" : $"{Minutes}m";
     public string Label => Minutes switch
     {
         1 => "1 minute",
