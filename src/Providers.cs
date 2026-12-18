@@ -26,7 +26,7 @@ sealed class SnapshotReader(Account account) : IUsageReader
         {
             if (!claude) throw new UsageException("Snapshot file not found.");
             throw new UsageException(ClaudeStatus.Connected(account.Location)
-                ? "Open Claude Code and send a message. Refresh here after Claude replies."
+                ? "Open Claude Code, enter /usage, then refresh here."
                 : "Use the pencil to turn on Claude usage reporting.");
         }
         var observed = File.GetLastWriteTimeUtc(path);
@@ -151,7 +151,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.3.0"
+                        version = "0.3.1"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);

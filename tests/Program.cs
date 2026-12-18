@@ -73,6 +73,14 @@ static class Tests
             try { new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult(); }
             catch (JsonException) { invalid = true; }
             Check(invalid, "invalid readings rejected");
+            using var gateway = JsonDocument.Parse("""
+                {"loggedIn":true,"authMethod":"oauth_token","apiProvider":"firstParty"}
+                """);
+            using var team = JsonDocument.Parse("""
+                {"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"team"}
+                """);
+            Check(!ClaudeCli.UsesSubscription(gateway.RootElement) && ClaudeCli.UsesSubscription(team.RootElement),
+                "distinguish gateway credentials from a Claude Team browser login");
             if (args.Contains("--live"))
             {
                 var claude = new ClaudeCli();
@@ -80,9 +88,20 @@ static class Tests
                 Console.WriteLine($"Claude Code login detected: {isConnected}");
                 var empty = Directory.CreateDirectory(Path.Combine(path, "empty-claude")).FullName;
                 Check(!claude.SignedIn(empty, default).GetAwaiter().GetResult(), "separate Claude account starts signed out");
-                var auth = ClaudeCli.Command(empty, "auth login --claudeai", true);
+                var auth = ClaudeCli.Command(empty, true, "auth", "login", "--claudeai");
                 Check(auth.Environment["CLAUDE_CONFIG_DIR"] == empty && !auth.RedirectStandardOutput &&
                     !auth.RedirectStandardInput, "Claude sign-in uses isolated profile and interactive browser fallback");
+                var open = ClaudeCli.Command("", true);
+                var status = ClaudeCli.Command("", false, "auth", "status", "--json");
+                Check(open.ArgumentList.Count == 2 && open.ArgumentList[0] == "--settings" &&
+                    open.ArgumentList[1] == status.ArgumentList[1] && open.ArgumentList[1] == auth.ArgumentList[1] &&
+                    status.WorkingDirectory == open.WorkingDirectory, "Claude checks, login and launch use the same settings");
+                using var scoped = JsonDocument.Parse(open.ArgumentList[1]);
+                var env = scoped.RootElement.GetProperty("env");
+                Check(env.GetProperty("ANTHROPIC_BASE_URL").GetString() == "https://api.anthropic.com" &&
+                    new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_MODEL" }
+                    .All(k => env.GetProperty(k).GetString() == "" && !open.Environment.ContainsKey(k)),
+                    "session clears gateway headers, credentials and model overrides");
                 var command = CodexReader.LoginCommand(path);
                 Check(command.Environment["CODEX_HOME"] == path && command.Arguments == "login",
                     "browser login uses a separate Codex home");
@@ -92,6 +111,13 @@ static class Tests
                     var copy = Path.Combine(path, "local-copy.json");
                     existing.Save(copy);
                     Check(Settings.Load(copy).Accounts.SequenceEqual(existing.Accounts), "installed settings compatibility");
+                    foreach (var card in existing.Accounts.Where(a => a.Source == Source.Claude &&
+                        File.Exists(ClaudeStatus.Snapshot(a.Location))))
+                    {
+                        using var liveReader = IUsageReader.For(card);
+                        var reading = liveReader.ReadAsync(default).GetAwaiter().GetResult();
+                        Check(reading.FiveHour != null || reading.Weekly != null, "installed Claude card reads real usage");
+                    }
                 }
                 using var reader = new CodexReader(sample.Accounts[0]);
                 for (int i = 1; i <= 2; i++)

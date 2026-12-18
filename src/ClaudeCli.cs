@@ -21,32 +21,53 @@ sealed class ClaudeCli : IClaudeLogin
             .FirstOrDefault(File.Exists) ?? throw new UsageException("Install Claude Code for Windows, then try again.");
     }
 
-    internal static ProcessStartInfo Command(string profile, string arguments, bool interactive)
+    // A user-level gateway can take precedence over a successful browser login.
+    // Scope these overrides to the launcher, including its auth checks. Only
+    // non-secret defaults go on the command line. Keep managed settings intact.
+    static readonly Dictionary<string, string> SubscriptionEnv = new()
     {
-        var start = new ProcessStartInfo(Executable(), arguments)
+        ["ANTHROPIC_BASE_URL"] = "https://api.anthropic.com",
+        ["ANTHROPIC_AUTH_TOKEN"] = "",
+        ["ANTHROPIC_API_KEY"] = "",
+        ["ANTHROPIC_CUSTOM_HEADERS"] = "",
+        ["ANTHROPIC_MODEL"] = "",
+        ["ANTHROPIC_DEFAULT_SONNET_MODEL"] = "",
+        ["ANTHROPIC_DEFAULT_OPUS_MODEL"] = "",
+        ["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = ""
+    };
+
+    internal static ProcessStartInfo Command(string profile, bool interactive, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(Executable())
         {
-            WorkingDirectory = Home,
+            WorkingDirectory = Directory.CreateDirectory(Path.Combine(Settings.Folder, "Workspace")).FullName,
             UseShellExecute = false,
             CreateNoWindow = !interactive,
             RedirectStandardOutput = !interactive,
             RedirectStandardError = !interactive
         };
+        foreach (var key in SubscriptionEnv.Keys) start.Environment.Remove(key);
+        start.Environment.Remove("CLAUDE_CODE_OAUTH_TOKEN");
+        start.ArgumentList.Add("--settings");
+        start.ArgumentList.Add(JsonSerializer.Serialize(new { env = SubscriptionEnv }));
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         // Explicitly setting the default directory changes where Claude looks
         // for its global state. Inherit the environment for the usual login.
         if (profile.Length != 0)
-        {
             start.Environment["CLAUDE_CONFIG_DIR"] = profile;
-            foreach (var key in new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN" })
-                start.Environment.Remove(key);
-        }
         return start;
     }
+
+    internal static bool UsesSubscription(JsonElement status) =>
+        status.TryGetProperty("loggedIn", out var loggedIn) && loggedIn.ValueKind == JsonValueKind.True &&
+        status.TryGetProperty("authMethod", out var method) && method.GetString() == "claude.ai" &&
+        status.TryGetProperty("apiProvider", out var provider) && provider.GetString() == "firstParty";
 
     public async Task<bool> SignedIn(string profile, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
-        var command = Command(profile, "auth status --json", false);
+        var command = Command(profile, false, "auth", "status", "--json");
         using var check = Process.Start(command) ?? throw new UsageException("Could not check your Claude Code login.");
         check.BeginErrorReadLine();
         try
@@ -59,8 +80,7 @@ sealed class ClaudeCli : IClaudeLogin
                 !StringComparer.OrdinalIgnoreCase.Equals(Path.TrimEndingDirectorySeparator(actual.GetString() ?? ""),
                     Path.TrimEndingDirectorySeparator(profile)))
                 throw new UsageException("Claude Code opened a different profile. Update Claude Code and try again.");
-            return check.ExitCode == 0 && root.GetProperty("loggedIn").GetBoolean()
-                && root.GetProperty("authMethod").GetString() is "claude.ai" or "oauth_token";
+            return check.ExitCode == 0 && UsesSubscription(root);
         }
         finally { if (!check.HasExited) check.Kill(); }
     }
@@ -68,7 +88,7 @@ sealed class ClaudeCli : IClaudeLogin
     public async Task SignIn(string profile, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(profile)) throw new ArgumentException("A separate profile is required.");
-        var command = Command(profile, "auth login --claudeai", true);
+        var command = Command(profile, true, "auth", "login", "--claudeai");
         Directory.CreateDirectory(profile);
         // Leave Claude's terminal available for its browser fallback link or
         // an authorization code. Token Monitor never handles either of them.
@@ -82,10 +102,12 @@ sealed class ClaudeCli : IClaudeLogin
         finally { if (!login.HasExited) login.Kill(); }
     }
 
-    public static void Open(Account account)
+    public static async Task OpenAsync(Account account, CancellationToken token)
     {
-        var command = Command(account.Path, "", true);
-        command.WorkingDirectory = Directory.CreateDirectory(Path.Combine(Settings.Folder, "Workspace")).FullName;
+        if (!await new ClaudeCli().SignedIn(account.Path, token))
+            throw new UsageException("No Claude subscription login was detected for this card. Use Add account → Claude Code → Sign in with Claude in your browser.");
+        token.ThrowIfCancellationRequested();
+        var command = Command(account.Path, true);
         using var terminal = Process.Start(command) ?? throw new UsageException("Could not open Claude Code.");
     }
 }

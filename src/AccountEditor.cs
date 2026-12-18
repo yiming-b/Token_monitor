@@ -185,7 +185,7 @@ sealed partial class Editor
                     actions.Children.Add(signIn);
                     body.Children.Add(actions);
                     var info = Hint(claude
-                        ? "Connecting adds a usage line in Claude Code. Your first reading appears after Claude replies to a message."
+                        ? "Connecting adds a usage line in Claude Code. Open it from your card and run /usage to see your subscription limits."
                         : "Browser sign-in keeps your current Codex login separate.");
                     body.Children.Add(info);
                     void DefaultAvailable(bool available, string message)
@@ -242,7 +242,7 @@ sealed partial class Editor
                         void UpdateReporting()
                         {
                             reporting.Text = enabled
-                                ? "Usage reporting is on. Open Claude Code from the card and send a message to update your usage."
+                                ? "Usage reporting is on. Open Claude Code from the card and enter /usage to update the reading."
                                 : "Enable reporting to add a usage line in Claude Code.";
                             toggle.Content = enabled ? "Turn off usage reporting" : "Enable usage reporting";
                         }

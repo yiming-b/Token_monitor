@@ -38,11 +38,13 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 
 ### Claude Code
 
-If you already see a Claude Code card, click **Open Claude Code** on it, send a message, then refresh the gadget when Claude replies. Usage comes from Claude Code activity. Signing in alone does not produce a reading.
+If you already see a Claude Code card, click **Open Claude Code**, enter `/usage` in the new terminal, then refresh the gadget. This reads subscription limits without sending a model prompt.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
-3. Use **Open Claude Code** on the new card to start the matching account, then send a message. Refresh after the response. The gadget never sends prompts on your behalf.
+3. Use **Open Claude Code** on the new card to start the matching account, run `/usage`, then refresh. The gadget never sends prompts on your behalf.
+
+**If you see API Usage Billing**, close that session and launch a fresh one from the card. A custom API gateway can take priority over a browser login. Token Monitor checks for a Claude subscription login and uses [session-specific settings](https://code.claude.com/docs/en/settings) for its Claude commands. These select Anthropic’s first-party endpoint and clear gateway credentials, custom headers and model overrides in the child process. Managed settings still apply. Your normal terminal and global gateway configuration stay unchanged. Refreshing the gadget rereads the last local snapshot.
 
 ![Claude Code connection options](docs/claude.png)
 

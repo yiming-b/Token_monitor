@@ -49,20 +49,41 @@ sealed class UsageCard : Border
         body.Children.Add(note);
         if (account.Source == Source.Claude)
         {
-            var open = Button(Row(Glyph("\uE8A7", 13, Blue), Text("  Open Claude Code", 13, Blue, true)),
-                $"Open Claude Code for {account.Name}", () =>
+            var caption = Text("  Open Claude Code", 13, Blue, true);
+            var open = Button(Row(Glyph("\uE8A7", 13, Blue), caption),
+                $"Open Claude Code for {account.Name}", () => { });
+            open.Click += async (_, _) =>
+            {
+                using var lifetime = new CancellationTokenSource();
+                void Cancel(object sender, RoutedEventArgs e) => lifetime.Cancel();
+                Unloaded += Cancel;
+                open.IsEnabled = false;
+                caption.Text = "  Checking login…";
+                try { await ClaudeCli.OpenAsync(account, lifetime.Token); }
+                catch (Exception e)
                 {
-                    try { ClaudeCli.Open(account); }
-                    catch (Exception e)
-                    {
+                    if (!lifetime.IsCancellationRequested)
                         MessageBox.Show(Window.GetWindow(this), e is UsageException ? e.Message :
-                            "Unable to start Claude Code. Check the Windows installation.", "Claude Code");
-                    }
-                });
+                            "Couldn’t verify Claude Code sign-in. Check your connection and try again.", "Claude Code");
+                }
+                finally
+                {
+                    Unloaded -= Cancel;
+                    open.IsEnabled = true;
+                    caption.Text = "  Open Claude Code";
+                }
+            };
+            open.ToolTip = "Open a subscription session. Run /usage to update the reading.";
             open.Margin = new Thickness(0, 9, 0, 0);
             open.Background = Color("#EAF1FF");
             open.HorizontalAlignment = HorizontalAlignment.Left;
-            body.Children.Add(open);
+            var help = Text("Run /usage to update", 12, Muted);
+            help.Margin = new Thickness(10, 9, 0, 0);
+            help.TextWrapping = TextWrapping.Wrap;
+            var actions = new DockPanel();
+            actions.Children.Add(open);
+            actions.Children.Add(help);
+            body.Children.Add(actions);
         }
         Child = body;
         Render(null, null);
