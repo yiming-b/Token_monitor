@@ -56,6 +56,7 @@ struct Launcher {
     model.prefs.theme = .light
     model.readings[accounts[0].id]?.error = "This is a long message to check wrapping. The last line needs to be visible, even when the full text spans three or more lines in the card. Try again after signing in."
     model.readings[accounts[0].id]?.email = "an-extra-long-example-name-for-an-account-at-a-university@example.com"
+    model.listHeight = 544
     _ = try render(Dashboard(model: model), "wrap")
     _ = try render(Editor(model: model, original: accounts[1]).frame(width: 440, height: 520), "claude-editor")
     model.prefs.compact = true
@@ -127,6 +128,18 @@ func testProviders() throws {
     try RPC(Command(executable: login)).signIn(cancelled: { false }) { opened = $0 }
     precondition(opened?.absoluteString == "https://auth.openai.com/test")
     print("PASS browser URL handoff and matching completion")
+    let rejected = dir.appendingPathComponent("mock-invalid-url")
+    try loginScript.replacingOccurrences(of: "auth.openai.com", with: "invalid.example").write(to: rejected, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: rejected.path)
+    do {
+        try RPC(Command(executable: rejected)).signIn(cancelled: { false }) { _ in fatalError("Unexpected login host") }
+        fatalError("Unexpected success")
+    } catch is Problem {}
+    do {
+        try RPC(Command(executable: login)).signIn(cancelled: { true }) { _ in fatalError("Cancelled sign-in launched browser") }
+        fatalError("Expected cancellation")
+    } catch is CancellationError {}
+    print("PASS cancelled sign-in and invalid browser link rejection")
     let claude = dir.appendingPathComponent("mock-claude")
     let streaming = #"""
     #!/bin/sh

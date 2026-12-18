@@ -64,6 +64,9 @@ private final class UsagePanel: NSPanel {
         model.$feedback.combineLatest(model.$listHeight, model.$warning).receive(on: RunLoop.main).sink { [weak self] _ in
             if let self, self.panel.isVisible { self.layout() }
         }.store(in: &subscriptions)
+        model.$maxListHeight.receive(on: RunLoop.main).sink { [weak self] _ in
+            if let self, self.panel.isVisible { self.layout() }
+        }.store(in: &subscriptions)
         model.$prefs.receive(on: RunLoop.main).sink { [weak self] _ in
             if let self, self.panel.isVisible { self.layout() }
         }.store(in: &subscriptions)
@@ -140,6 +143,8 @@ private final class UsagePanel: NSPanel {
             area = display.visibleFrame
             corner = saved
         }
+        let maxHeight = min(600, max(160, area.height - 110 - (model.feedback ? 52 : 0) - (model.warning != nil ? 55 : 0)))
+        if model.maxListHeight != maxHeight { model.maxListHeight = maxHeight }
         let x = max(area.minX, min(corner.x, area.maxX - size.width))
         let y = max(area.minY, min(corner.y, area.maxY) - size.height)
         positioning = true
@@ -200,6 +205,15 @@ private final class UsagePanel: NSPanel {
         resetPosition()
         precondition(preferredCorner == nil)
         print("PASS moved panel survives reflow and reopening, reset position")
+        model.prefs.compact = false
+        model.feedback = false
+        let id = model.prefs.accounts[0].id
+        model.readings[id] = Reading(windows: [Quota(minutes: 300, remaining: 60, reset: nil)],
+                                     email: "a-long-email-address-for-a-multi-line-test-account@example.com",
+                                     error: String(repeating: "A long message with troubleshooting instructions. ", count: 5))
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        precondition(model.listHeight > 348 && panel.frame.height >= min(model.listHeight, model.maxListHeight) + 89)
+        print("PASS wrapped messages increase the height of the panel")
         model.editing = Account()
         try? await Task.sleep(nanoseconds: 300_000_000)
         precondition(editor?.isVisible == true && !panel.isVisible)

@@ -29,8 +29,10 @@ Install the corresponding Codex or Claude Code CLI on each computer for live tra
 
 ![Mac compact preview with simulated readings](docs/mac-Light.png)
 
-- Use **+ Add** to choose a provider. Start with **Use this Mac’s login**, or choose **New login** for a separate browser sign-in. For Claude, finish the Terminal and browser steps, then click **Check login**. Save the card. Codex is detected in common Homebrew and local binary directories or in the Codex app.
-- For Claude, **Refresh** asks Claude Code for its current usage. Choose **Connect tracking** for additional status-line updates. This backs up the profile settings and adds a status line only if there is no custom one.
+- Choose **+ Add** and a provider. **Use this Mac’s login** reuses a signed-in profile. Choose **New login** to keep another login separate.
+- For ChatGPT, click **Sign in with ChatGPT**. Token Monitor opens the link from the [Codex app server](https://learn.chatgpt.com/docs/app-server) in your default browser. If it doesn't appear, click **Open browser again** or **Copy link** and paste it into your browser. Keep this temporary link private. Return to the editor after signing in and save the card.
+- For Claude, finish the Terminal and browser steps, click **Check login**, then save the card. Available cached readings appear while a fresh check runs. If the new reading is unavailable, open Claude Code from Edit, complete any interactive setup and refresh again. **Connect tracking** adds optional status-line updates, backs up existing settings and leaves custom status lines intact.
+- Drag the title or the three-dot grip in narrow compact layouts to move the panel. Your position is remembered. Right-click the menu bar icon and choose **Reset panel position** to return it below the icon.
 - Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the palette to choose a theme and the pin to keep the window on top.
 - Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
 - Settings and new profiles live in `~/Library/Application Support/TokenMonitor`. Existing CLI profiles remain in their original locations. Before uninstalling, choose **Disconnect tracking** in each connected Claude card. Quit and remove the app from Applications. Removing a card or uninstalling leaves login data intact.

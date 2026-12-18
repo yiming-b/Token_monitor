@@ -39,23 +39,23 @@ struct Dashboard: View {
     var narrow: Bool { compact && columns < 3 }
     var tiny: Bool { compact && columns == 1 }
     var height: CGFloat {
-        if !compact && model.listHeight > 0 { return min(520, model.listHeight) }
+        if !compact && model.listHeight > 0 { return min(model.maxListHeight, model.listHeight) }
         let count = model.prefs.accounts.count
         let n = (count + columns - 1) / columns
         return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
     }
     var banner: some View {
-        HStack(spacing: tiny ? 5 : 11) {
+        HStack(spacing: tiny ? 4 : 11) {
             HStack(spacing: 8) {
                 if !narrow {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 25, height: 25)
                     Text("Token Monitor").font(.system(size: 14, weight: .semibold))
                 } else {
-                    Image(systemName: "line.3.horizontal").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.78))
                 }
-                Spacer(minLength: 0)
+                if !tiny { Spacer(minLength: 0) }
             }
-            .frame(minWidth: 16, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 18, maxWidth: .infinity, maxHeight: .infinity)
             .overlay(DragSurface()).help("Drag to move Token Monitor")
             Button { model.editing = Account() } label: {
                 HStack(spacing: 5) {
@@ -81,7 +81,7 @@ struct Dashboard: View {
             Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark") }
                 .help("Hide panel")
         }
-        .buttonStyle(.plain).foregroundColor(.white)
+        .buttonStyle(.plain).foregroundColor(.white).font(.system(size: tiny ? 12 : 14))
         .padding(.horizontal, tiny ? 6 : 15)
         .frame(height: compact ? 34 : 48).background(theme[0])
     }

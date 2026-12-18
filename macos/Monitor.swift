@@ -33,6 +33,7 @@ struct Preferences: Codable {
     @Published var warning: String?
     @Published var feedback = false
     @Published var listHeight: CGFloat = 0
+    @Published var maxListHeight: CGFloat = 600
     @Published var busy = Set<UUID>()
     private var providers = [UUID: Provider]()
     private var last = Date.distantPast
@@ -184,7 +185,8 @@ struct Tile: View {
                 Avatar(account: account, size: compact ? 30 : 36)
                 if compact {
                     Spacer(minLength: 0)
-                    Text(tier).font(.caption).foregroundStyle(.secondary).lineLimit(1).opacity(hover ? 0 : 1)
+                    Text(tier).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                        .multilineTextAlignment(.trailing).opacity(hover ? 0 : 1)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.name(account)).font(.headline).fixedSize(horizontal: false, vertical: true)
