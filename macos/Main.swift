@@ -51,13 +51,13 @@ struct Launcher {
         let compact = try render(Dashboard(model: model), theme.rawValue)
         precondition(compact < detail)
     }
-    _ = try render(Editor(model: model, original: Account()), "editor")
+    _ = try render(Editor(model: model, original: Account()).frame(width: 440, height: 520), "editor")
     model.prefs.compact = false
     model.prefs.theme = .light
     model.readings[accounts[0].id]?.error = "This is a long message to check wrapping. The last line needs to be visible, even when the full text spans three or more lines in the card. Try again after signing in."
     model.readings[accounts[0].id]?.email = "an-extra-long-example-name-for-an-account-at-a-university@example.com"
     _ = try render(Dashboard(model: model), "wrap")
-    _ = try render(Editor(model: model, original: accounts[1]), "claude-editor")
+    _ = try render(Editor(model: model, original: accounts[1]).frame(width: 440, height: 520), "claude-editor")
     model.prefs.compact = true
     model.prefs.accounts = [accounts[1]]
     model.feedback = true

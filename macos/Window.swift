@@ -34,12 +34,12 @@ struct Dashboard: View {
     var theme: Theme { model.prefs.theme }
     var columns: Int {
         let count = model.prefs.accounts.count
-        if !compact && model.listHeight > 0 { return min(520, model.listHeight) }
         return compact ? (count == 4 ? 2 : min(3, max(1, count))) : 1
     }
     var narrow: Bool { compact && columns < 3 }
     var tiny: Bool { compact && columns == 1 }
     var height: CGFloat {
+        if !compact && model.listHeight > 0 { return min(520, model.listHeight) }
         let count = model.prefs.accounts.count
         let n = (count + columns - 1) / columns
         return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
