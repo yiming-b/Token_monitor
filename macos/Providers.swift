@@ -150,13 +150,15 @@ final class RPC {
     }
 }
 
-final class Provider {
+// Each account has one serial queue. All mutable connection state is confined to it.
+final class Provider: @unchecked Sendable {
     let queue = DispatchQueue(label: "TokenMonitor.usage", qos: .utility)
     private var rpc: RPC?
     private var identity = Object()
     private var identityError: String?
     private var checked = Date.distantPast
     func read(_ account: Account, force: Bool) throws -> Reading {
+        dispatchPrecondition(condition: .onQueue(queue))
         if account.source == .codex {
             do {
                 if rpc?.process.isRunning != true { rpc = try RPC(Command(account)) }

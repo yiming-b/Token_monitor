@@ -1,6 +1,6 @@
 # Token Monitor
 
-A small Windows x64 desktop gadget for tracking **remaining usage** across accounts. Cards adapt to the windows each provider reports, including five-hour, weekly and 30-day allowances. Hover over a reset countdown for the local date and time.
+A desktop gadget for **Windows x64** and **macOS 13 or later** (Apple silicon and Intel). Cards show remaining usage across accounts and adapt to the windows each provider reports, including five-hour, weekly and 30-day allowances.
 
 ![Compact three-account layout with simulated readings](docs/compact-Light.png)
 
@@ -8,9 +8,28 @@ A small Windows x64 desktop gadget for tracking **remaining usage** across accou
 
 ![Detailed view with simulated readings](docs/preview.png)
 
-*Example readings from the UI test.*
+*Windows previews use simulated readings.*
 
-## Start
+## Install
+
+Sign in to GitHub with access to this private repository and open [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit an older copy before installing. The release includes SHA-256 checksums.
+
+- **Windows** — Run the x64 MSI. It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
+- **Mac** — Run the universal PKG and open **Token Monitor** from Applications. The app is ad-hoc signed. The installer is unsigned and the app is not Apple-notarized, so macOS may block installation or launch. Follow your device's software policy. If necessary, build from source below.
+
+Install the corresponding Codex or Claude Code CLI on each computer for live tracking. The installers contain no API keys, accounts or provider CLIs. Profiles and preferences stay local to each computer. Gemini and other providers use the JSON format below.
+
+## Mac quick start
+
+![Mac compact preview with simulated readings](docs/mac-Light.png)
+
+- Use **+ Add** to choose a provider. Start with **Use this Mac’s login**, or choose **New login** for a separate browser sign-in. For Claude, finish the Terminal and browser steps, then click **Check login**. Save the card. Codex is detected in common Homebrew and local binary directories or in the Codex app.
+- For Claude, choose **Connect tracking** and review the opt-in prompt. This backs up the profile settings and adds a status line only if there is no custom one. Open Claude Code from the editor and run `/usage`. Refresh reads the last snapshot. On either platform Claude controls when it sends new usage data.
+- Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the palette to choose a theme and the pin to keep the window on top.
+- Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
+- Settings and new profiles live in `~/Library/Application Support/TokenMonitor`. Existing CLI profiles remain in their original locations. Before uninstalling, choose **Disconnect tracking** in each connected Claude card. Quit and remove the app from Applications. Removing a card or uninstalling leaves login data intact.
+
+## Windows quick start
 
 Open **Token Monitor** from the desktop shortcut. The gadget starts with the default Codex profile and a one-minute refresh interval.
 
@@ -26,7 +45,7 @@ Open **Token Monitor** from the desktop shortcut. The gadget starts with the def
 
 The percentages reflect subscription rate limits. These limits can vary by model and plan, so the app does not infer an exact token count. A dash means the window is unavailable or has passed its reset time. After a failed check, any previous reading carries a warning and its original timestamp.
 
-## Connect accounts
+## Windows account setup
 
 ![Choose an account provider](docs/providers.png)
 
@@ -100,18 +119,21 @@ For other tiers, provide one or two windows with positive durations in minutes. 
 
 ## Build and test
 
-Use Windows x64 with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The published executable requires the .NET 10 Windows Desktop Runtime. From the repository root:
+On macOS with Xcode command line tools, run `bash macos/package.sh` from the repository root. It builds both architectures, creates an ad-hoc signed app, packages it and checks the extracted installer payload. The window tests require a graphical session. The GitHub Actions workflow runs the same script with simulated data. The Mac sources are in `macos/`.
+
+Windows development requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). For a self-contained MSI, install WiX 4 and run the packaging script from the repository root.
 
 ```powershell
 dotnet run --project src
 dotnet run --project tests -- --ui --preview
 dotnet run --project tests -- --live
-.\tools\Install.ps1
+dotnet tool install --global wix --version 4.0.6
+.\tools\Package-Windows.ps1
 ```
 
-Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
+Packages are written to `out`. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
 
-Settings, including custom names and tiers, account order, profile paths, thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. Detected email addresses and subscription tiers stay in memory. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and executable. Keep any Codex profiles you still use.
+Windows settings, including custom names and tiers, account order, profile paths, thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. Detected email addresses and subscription tiers stay in memory. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and uninstall Token Monitor from Windows Settings. Profiles and settings are preserved.
 
 Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) via `@lobehub/icons-static-png` 2.13.0 ([MIT license](src/Assets/LICENSE.txt)). Brand marks belong to their respective owners.
 
