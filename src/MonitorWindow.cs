@@ -45,12 +45,12 @@ sealed class MonitorWindow : Window
         Usage? data;
         string? error;
         public void Draw() => Card.Render(data, error, reader.Identity);
-        public async Task Check()
+        public async Task Check(bool force)
         {
             try
             {
-                data = await reader.ReadAsync(lifetime.Token);
-                error = null;
+                data = await reader.ReadAsync(lifetime.Token, force);
+                error = reader.Warning;
             }
             catch (UsageException e) { error = e.Message; }
             catch (OperationCanceledException) { error = "Request timed out. Try refreshing."; }
@@ -67,10 +67,10 @@ sealed class MonitorWindow : Window
     }
 
     readonly string settingsPath;
-    public MonitorWindow(Settings settings, string? settingsPath = null, bool lookupClaude = true)
+    public MonitorWindow(Settings settings, string settingsPath, bool lookupClaude = true)
     {
         this.lookupClaude = lookupClaude;
-        this.settingsPath = settingsPath ?? Settings.FileName;
+        this.settingsPath = settingsPath;
         this.settings = settings;
         Themes.Apply(settings.Theme);
         Title = "Token Monitor";
@@ -121,7 +121,7 @@ sealed class MonitorWindow : Window
             if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         };
         root.Children.Add(header);
-        refresh = Icon("\uE72C", "Refresh now (F5)", () => _ = Refresh(), Blue);
+        refresh = Icon("\uE72C", "Refresh now (F5)", RefreshNow, Blue);
         refresh.Background = Color(Tint);
         refresh.Margin = new Thickness(0, 0, 3, 0);
         scroll = new ScrollViewer
@@ -140,12 +140,26 @@ sealed class MonitorWindow : Window
         footer = Pair(Row(status, snapshot), Row(refresh, schedule));
         footer.Margin = new Thickness(16, 1, 6, 10);
         root.Children.Add(footer);
+        var feedback = Text("If you have any suggestion or advice, please email yiming.bian1217@gmail.com", 11, Muted);
+        feedback.TextWrapping = TextWrapping.Wrap;
+        feedback.TextAlignment = TextAlignment.Center;
+        feedback.Margin = new Thickness(8, 0, 8, 10);
+        feedback.Visibility = Visibility.Collapsed;
+        root.Children.Add(feedback);
+        var fade = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+        fade.Tick += (_, _) => { fade.Stop(); feedback.Visibility = Visibility.Collapsed; };
+        IsVisibleChanged += (_, _) =>
+        {
+            fade.Stop();
+            feedback.Visibility = IsVisible ? Visibility.Visible : Visibility.Collapsed;
+            if (IsVisible) fade.Start();
+        };
         UpdateRate();
         Rebuild();
 
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.F5) _ = Refresh();
+            if (e.Key == Key.F5) RefreshNow();
             if (e.Key == Key.Escape)
             {
                 if (ThemePicker?.IsOpen == true) ThemePicker.IsOpen = false;
@@ -193,7 +207,7 @@ sealed class MonitorWindow : Window
         RefreshNow();
     }
 
-    internal void RefreshNow() => _ = Refresh();
+    internal void RefreshNow() => _ = Refresh(true);
 
     void ShowThemes()
     {
@@ -339,14 +353,14 @@ sealed class MonitorWindow : Window
         next = DateTimeOffset.UtcNow.AddSeconds(settings.Seconds ?? 0);
     }
 
-    async Task Refresh()
+    async Task Refresh(bool force = false)
     {
         if (busy) { pending = true; return; }
         busy = true;
         refresh.IsEnabled = false;
         status.Text = Tiny ? "…" : "Checking…";
         var started = DateTimeOffset.UtcNow;
-        await Task.WhenAll(entries.Select(e => e.Check()).ToArray());
+        await Task.WhenAll(entries.Select(e => e.Check(force)).ToArray());
         if (closed) return;
         busy = false;
         UpdateSnapshot();
@@ -354,6 +368,6 @@ sealed class MonitorWindow : Window
         status.Text = entries.Count == 0 ? "" : DateTime.Now.ToString("HH:mm:ss");
         refresh.ToolTip = $"Refresh now (F5) · Checked {DateTime.Now:HH:mm:ss}";
         next = started.AddSeconds(settings.Seconds ?? 0);
-        if (pending) { pending = false; await Refresh(); }
+        if (pending) { pending = false; await Refresh(true); }
     }
 }

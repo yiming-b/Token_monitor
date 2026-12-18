@@ -15,6 +15,17 @@ static class Tests
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Contains("--claude-live"))
+        {
+            var card = Settings.Load(Settings.FileName).Accounts.First(a => a.Source == Source.Claude);
+            using var reader = IUsageReader.For(card);
+            var start = DateTimeOffset.UtcNow;
+            var first = reader.ReadAsync(default).GetAwaiter().GetResult();
+            var second = reader.ReadAsync(default, true).GetAwaiter().GetResult();
+            Check(first.Observed >= start && second.Observed > first.Observed && second.FiveHour != null &&
+                second.Weekly != null && reader.Warning == null, "Claude /usage refresh advances snapshot time");
+            return;
+        }
         string path = Directory.CreateTempSubdirectory("token-monitor-test-").FullName;
         try
         {
@@ -92,6 +103,20 @@ static class Tests
             var usage = new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult();
             Check(usage.FiveHour?.Remaining == 0 && usage.FiveHour.Expired(DateTimeOffset.Now)
                 && usage.Weekly?.Remaining == 67.5, "Claude snapshot and expiration");
+            var current = ClaudeUsage.Parse("\x1b[2J\x1b[1;1HCurrent session\r\n  ▉ 7% used\r\n" +
+                "\x1b[3;1HCurrent week (all models)\r\n ▉ 28% used\r\nResets 6pm");
+            Check(current?.FiveHour?.Remaining == 93 && current.Weekly?.Remaining == 72 &&
+                ClaudeUsage.Parse("Current session\r\n 101% used\r\nCurrent week (all models) 4% used") == null,
+                "Claude terminal parsing and invalid percentage rejection");
+            int calls = 0;
+            using var simulated = new SnapshotReader(sample.Accounts[1],
+                (_, _) => Task.FromResult<LoginInfo?>(new("test@example.com", "team")),
+                (_, _) => ++calls == 1 ? current : null);
+            var captured = simulated.ReadAsync(default, true).GetAwaiter().GetResult();
+            var cached = simulated.ReadAsync(default).GetAwaiter().GetResult();
+            var retry = simulated.ReadAsync(default, true).GetAwaiter().GetResult();
+            Check(calls == 2 && captured == current && cached == current && retry == current && simulated.Warning != null,
+                "manual checks bypass throttle, failed probe retains original timestamp");
             File.WriteAllText(snapshot, """{"five_hour":{"used_percentage":-1}}""");
             bool invalid = false;
             try { new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult(); }
@@ -166,22 +191,22 @@ static class Tests
             }
             if (args.Contains("--preview") || args.Contains("--ui"))
             {
-                var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var app = new App { ResourcesOnly = true, ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.InitializeComponent();
-                if (args.Contains("--preview")) Preview();
+                if (args.Contains("--preview")) Preview(Path.Combine(path, "preview.json"));
                 if (args.Contains("--ui")) Smoke.Run(path);
             }
         }
         finally { Directory.Delete(path, true); }
     }
 
-    static void Preview()
+    static void Preview(string path)
     {
 
         var settings = new Settings();
         settings.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1"));
         settings.Accounts.Add(new Account(Source.Codex, "ChatGPT_2"));
-        var window = new MonitorWindow(settings);
+        var window = new MonitorWindow(settings, path, lookupClaude: false);
         var root = (FrameworkElement)window.Content;
         var now = DateTimeOffset.Now;
 
@@ -255,7 +280,7 @@ static class Tests
         {
             settings = new Settings { Compact = true, Accounts = Enumerable.Range(1, count)
                 .Select(i => new Account(Source.Claude, $"ClaudeCode_{i}", $"test{i}")).ToList() };
-            window = new MonitorWindow(settings, lookupClaude: false);
+            window = new MonitorWindow(settings, path, lookupClaude: false);
             root = (FrameworkElement)window.Content;
             Layout();
             foreach (var card in Descendants(root).OfType<UsageCard>())

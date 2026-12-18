@@ -7,10 +7,12 @@ public partial class App : Application
     EventWaitHandle? open;
     RegisteredWaitHandle? listener;
     Tray? tray;
+    internal bool ResourcesOnly { get; init; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (ResourcesOnly) return;
         if (e.Args is ["--claude-status", var directory])
         {
             try { ClaudeStatus.Capture(directory, Console.In, Console.Out); Shutdown(0); }
@@ -36,7 +38,7 @@ public partial class App : Application
             return;
         }
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        var panel = new MonitorWindow(settings);
+        var panel = new MonitorWindow(settings, Settings.FileName);
         MainWindow = panel;
         tray = new Tray(panel, Shutdown);
         listener = ThreadPool.RegisterWaitForSingleObject(open, (_, _) =>

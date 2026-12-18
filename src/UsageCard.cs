@@ -157,7 +157,7 @@ sealed class UsageCard : Border
             if (data != null)
                 foreach (var quota in data.Windows)
                 {
-                    string value = quota.Expired(now) ? "Awaiting update" : $"{quota.Display} remaining";
+                    string value = quota.Expired(now) ? "Window ended · refresh to check" : $"{quota.Display} remaining";
                     lines.Add($"{quota.Label} · {value}" + (quota.Reset is { } time ? $" · Resets {time.ToLocalTime():MMM d, HH:mm}" : ""));
                 }
             if (message != null) lines.Add(message);
@@ -207,7 +207,7 @@ sealed class UsageCard : Border
             value.Text = expired ? "—" : quota.Display;
             value.Foreground = Color(!expired && quota.Remaining <= 10 ? Alert : Ink);
             reset.ToolTip = quota.Reset?.ToLocalTime().ToString("f");
-            reset.Text = expired ? "Awaiting update" :
+            reset.Text = expired ? "Reset · refresh to check" :
                 quota.Reset is { } time ? "Resets in " + Until(time - now) : "Reset unknown";
         }
 

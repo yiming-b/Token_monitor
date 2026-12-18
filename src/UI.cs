@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace TokenMonitor;
 
@@ -105,22 +104,9 @@ static class UI
     public static Border Box(UIElement child, string fill, double radius, Thickness padding) =>
         new() { Child = child, Background = Color(fill), CornerRadius = new CornerRadius(radius), Padding = padding };
 
-    public static StackPanel Logo()
+    public static Image Logo() => new()
     {
-        var logo = Row();
-        foreach (int height in new[] { 11, 24, 18 })
-            logo.Children.Add(new Rectangle
-            {
-                Width = 5,
-                Height = height,
-                RadiusX = 2.5,
-                RadiusY = 2.5,
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Fill = Color(Mark),
-                Margin = new Thickness(0, 0, 4, 0)
-            });
-        logo.Height = 24;
-        logo.Margin = new Thickness(0, 0, 7, 0);
-        return logo;
-    }
+        Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/TokenMonitor;component/Assets/monitor.png")),
+        Width = 29, Height = 29, Margin = new Thickness(0, 0, 7, 0)
+    };
 }

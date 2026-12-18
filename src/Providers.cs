@@ -8,30 +8,40 @@ namespace TokenMonitor;
 interface IUsageReader : IDisposable
 {
     LoginInfo? Identity { get; }
-    Task<Usage> ReadAsync(CancellationToken cancellation);
+    Task<Usage> ReadAsync(CancellationToken cancellation, bool force = false);
+    string? Warning => null;
 
     static IUsageReader For(Account account, bool lookupClaude = true) => account.Source switch
     {
         Source.Codex => new CodexReader(account),
-        Source.Claude when lookupClaude => new SnapshotReader(account, ClaudeCli.ProfileAsync),
+        Source.Claude when lookupClaude => new SnapshotReader(account, ClaudeCli.ProfileAsync, ClaudeTerminal.Run),
         _ => new SnapshotReader(account)
     };
 }
 
 sealed class SnapshotReader(Account account,
-    Func<string, CancellationToken, Task<LoginInfo?>>? profile = null) : IUsageReader
+    Func<string, CancellationToken, Task<LoginInfo?>>? profile = null,
+    Func<string, CancellationToken, Usage?>? probe = null) : IUsageReader
 {
     public LoginInfo? Identity { get; private set; }
+    public string? Warning { get; private set; }
+    Usage? live;
+    DateTimeOffset nextCheck, lastAttempt;
     DateTimeOffset nextLookup;
 
-    public async Task<Usage> ReadAsync(CancellationToken cancellation)
+    public async Task<Usage> ReadAsync(CancellationToken cancellation, bool force = false)
     {
         var claude = account.Source == Source.Claude;
         // A one-second snapshot interval shouldn't launch the CLI every second.
-        if (profile != null && DateTimeOffset.UtcNow >= nextLookup)
+        if (profile != null && (force || DateTimeOffset.UtcNow >= nextLookup))
         {
             nextLookup = DateTimeOffset.UtcNow.AddMinutes(5);
-            try { Identity = await profile(account.Path, cancellation); }
+            try
+            {
+                var current = await profile(account.Path, cancellation);
+                if (current?.Login != Identity?.Login) live = null;
+                Identity = current;
+            }
             catch (Exception) when (!cancellation.IsCancellationRequested)
             {
                 // A local snapshot remains usable if the CLI is temporarily unavailable.
@@ -39,6 +49,26 @@ sealed class SnapshotReader(Account account,
             }
         }
         var path = claude ? ClaudeStatus.Snapshot(account.Location) : account.Location;
+        if (claude && probe != null && (force || DateTimeOffset.UtcNow >= nextCheck))
+        {
+            lastAttempt = DateTimeOffset.UtcNow;
+            Usage? fresh = null;
+            if (Identity != null)
+            {
+                try { fresh = await Task.Run(() => probe(account.Path, cancellation), cancellation); }
+                catch (Exception) when (!cancellation.IsCancellationRequested) { }
+            }
+            cancellation.ThrowIfCancellationRequested();
+            if (fresh != null) live = fresh;
+            Warning = fresh == null ? "Live check unavailable. Run /usage in Claude Code." : null;
+            nextCheck = DateTimeOffset.UtcNow.AddMinutes(5);
+            if (fresh != null)
+                foreach (var q in fresh.Windows)
+                    if (q.Reset is { } reset && reset > fresh.Observed && reset < nextCheck)
+                        nextCheck = reset.AddSeconds(1);
+        }
+        if (live != null && (!File.Exists(path) || File.GetLastWriteTimeUtc(path) <= live.Observed.UtcDateTime))
+            return live;
         if (!File.Exists(path))
         {
             if (!claude) throw new UsageException("Snapshot file not found.");
@@ -52,6 +82,7 @@ sealed class SnapshotReader(Account account,
         var usage = claude ? Usage.FromSnapshot(doc.RootElement, observed) : Usage.FromFile(doc.RootElement, observed);
         if (usage.Windows.Count == 0)
             throw new UsageException("No 5-hour or weekly data in snapshot.");
+        if (claude && observed > lastAttempt) Warning = null;
         return usage;
     }
 
@@ -137,7 +168,7 @@ sealed class CodexReader(Account account) : IUsageReader
         return null;
     }
 
-    public async Task<Usage> ReadAsync(CancellationToken cancellation)
+    public async Task<Usage> ReadAsync(CancellationToken cancellation, bool force = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -170,7 +201,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.8.0"
+                        version = "0.9.0"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);
