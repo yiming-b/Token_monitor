@@ -1,0 +1,222 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Effects;
+using System.Windows.Threading;
+using static TokenMonitor.UI;
+
+namespace TokenMonitor;
+
+sealed class MonitorWindow : Window
+{
+    readonly Settings settings;
+    readonly TextBlock status = Text("Ready", 12, Muted);
+    readonly TextBlock rate = Text("", 13, Muted, true);
+    readonly Button pin, refresh;
+    readonly StackPanel cards = new();
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    readonly List<Entry> entries = [];
+    DateTimeOffset next;
+    bool closed, busy, pending;
+
+    sealed class Entry(Account account, Action edit) : IDisposable
+    {
+        public readonly UsageCard Card = new(account, edit);
+        readonly IUsageReader reader = IUsageReader.For(account);
+        readonly CancellationTokenSource lifetime = new();
+        Usage? data;
+        string? error;
+        public void Draw() => Card.Render(data, error);
+        public async Task Check()
+        {
+            try
+            {
+                data = await reader.ReadAsync(lifetime.Token);
+                error = null;
+            }
+            catch (UsageException e) { error = e.Message; }
+            catch (OperationCanceledException) { error = "Request timed out. Try refreshing."; }
+            catch (System.Text.Json.JsonException) { error = "Invalid usage data. Check the source."; }
+            catch (Exception) { error = "Could not read usage. Check the profile and connection."; }
+            if (!lifetime.IsCancellationRequested) Draw();
+        }
+        public void Dispose()
+        {
+            lifetime.Cancel();
+            reader.Dispose();
+            lifetime.Dispose();
+        }
+    }
+
+    readonly string settingsPath;
+    public MonitorWindow(Settings settings, string? settingsPath = null)
+    {
+        this.settingsPath = settingsPath ?? Settings.FileName;
+        this.settings = settings;
+        Title = "Token Monitor";
+        Width = 404;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = System.Windows.Media.Brushes.Transparent;
+        Topmost = settings.Pinned;
+        var bounds = SystemParameters.WorkArea;
+        Left = settings.Left ?? bounds.Right - Width - 16;
+        Top = settings.Top ?? bounds.Top + 24;
+        if (Left < SystemParameters.VirtualScreenLeft - Width + 80 ||
+            Left > SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 80 ||
+            Top < SystemParameters.VirtualScreenTop ||
+            Top > SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 80)
+        {
+            Left = bounds.Right - Width - 16;
+            Top = bounds.Top + 24;
+        }
+        var root = new StackPanel();
+        var panel = Box(root, "#F3F6FA", 15, new Thickness());
+        panel.Margin = new Thickness(10);
+        panel.Effect = new DropShadowEffect { ShadowDepth = 2, BlurRadius = 14, Opacity = .23 };
+        Content = panel;
+
+        pin = Icon("\uE718", "Keep on top", () =>
+        {
+            settings.Pinned = Topmost = !Topmost;
+            SetPin();
+            Save();
+        }, White);
+        SetPin();
+        var actions = Row(pin,
+            Icon("\uE921", "Minimize", () => WindowState = WindowState.Minimized, White),
+            Icon("\uE8BB", "Close", Close, White));
+        var title = Row(Logo(), Text(Title, 17, White, true));
+        var header = Box(Pair(title, actions), Navy, 0, new Thickness(18, 11, 10, 11));
+        header.CornerRadius = new CornerRadius(15, 15, 0, 0);
+        header.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+        };
+        root.Children.Add(header);
+        refresh = Icon("\uE72C", "Refresh now (F5)", () => _ = Refresh(), Blue);
+        refresh.Background = Color("#E2EAF8");
+        status.Margin = new Thickness(0, 0, 10, 0);
+        var heading = Pair(Text("Remaining usage", 15, Ink, true), Row(status, refresh));
+        heading.Margin = new Thickness(17, 12, 14, 11);
+        root.Children.Add(heading);
+        cards.Margin = new Thickness(13, 0, 13, 0);
+        var scroll = new ScrollViewer
+        {
+            Content = cards,
+            MaxHeight = Math.Clamp(bounds.Height - 210, 152, 545),
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+        root.Children.Add(scroll);
+        var add = Button(Row(Glyph("\uE710", 14, Blue), Text("  Add account", 14, Blue, true)), "Add account", () => Edit(null));
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        var schedule = Button(Row(Glyph("\uE823", 14), rate), "Refresh settings", Schedule);
+        var footer = Pair(add, schedule);
+        footer.Margin = new Thickness(6, 0, 6, 9);
+        root.Children.Add(footer);
+        UpdateRate();
+        Rebuild();
+
+        KeyDown += (_, e) => { if (e.Key == Key.F5) _ = Refresh(); };
+        SizeChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Normal && Left >= bounds.Left && Left < bounds.Right &&
+                Top >= bounds.Top && Top < bounds.Bottom && Top + ActualHeight > bounds.Bottom)
+                Top = Math.Max(bounds.Top, bounds.Bottom - ActualHeight);
+        };
+        Loaded += (_, _) => { timer.Start(); _ = Refresh(); };
+        timer.Tick += (_, _) =>
+        {
+            if (!busy && settings.Seconds != null && DateTimeOffset.UtcNow >= next) _ = Refresh();
+            else if (DateTime.Now.Second % 15 == 0) foreach (var entry in entries) entry.Draw();
+        };
+        Closing += (_, _) =>
+        {
+            closed = true;
+            timer.Stop();
+            foreach (var entry in entries) entry.Dispose();
+            Save();
+        };
+    }
+
+    void SetPin()
+    {
+        pin.Background = Color(Topmost ? "#39657B" : "#0015263C");
+        pin.ToolTip = Topmost ? "Unpin window" : "Keep on top";
+    }
+
+    void Save()
+    {
+        settings.Left = RestoreBounds.IsEmpty ? Left : RestoreBounds.Left;
+        settings.Top = RestoreBounds.IsEmpty ? Top : RestoreBounds.Top;
+        try { settings.Save(settingsPath); }
+        catch { MessageBox.Show($"Could not save settings to {settingsPath}.", Title); }
+    }
+
+    void Rebuild()
+    {
+        foreach (var entry in entries) entry.Dispose();
+        entries.Clear();
+        cards.Children.Clear();
+        foreach (var account in settings.Accounts)
+        {
+            var entry = new Entry(account, () => Edit(account));
+            entries.Add(entry);
+            cards.Children.Add(entry.Card);
+        }
+        if (entries.Count == 0)
+            cards.Children.Add(Box(Text("Add an account to track its usage.", 14, Muted), White, 10, new Thickness(18)));
+    }
+
+    void Edit(Account? account)
+    {
+        var dialog = new Editor(this, account == null ? "Add account" : "Edit account");
+        if (!dialog.Edit(settings.Accounts, account)) return;
+        if (account == null) settings.Accounts.Add(dialog.Result!);
+        else if (dialog.Result == null) settings.Accounts.Remove(account);
+        else settings.Accounts[settings.Accounts.IndexOf(account)] = dialog.Result;
+        Save();
+        Rebuild();
+        _ = Refresh();
+    }
+
+    void Schedule()
+    {
+        var dialog = new Editor(this, "Refresh settings");
+        if (!dialog.RefreshRate(settings.Seconds)) return;
+        settings.Seconds = dialog.Seconds;
+        UpdateRate();
+        Save();
+    }
+
+    void UpdateRate()
+    {
+        rate.Text = settings.Seconds switch
+        {
+            null => "  Manual",
+            3600 => "  Auto · 1h",
+            int s when s % 60 == 0 => $"  Auto · {s / 60}m",
+            int s => $"  Auto · {s}s"
+        };
+        next = DateTimeOffset.UtcNow.AddSeconds(settings.Seconds ?? 0);
+    }
+
+    async Task Refresh()
+    {
+        if (busy) { pending = true; return; }
+        busy = true;
+        refresh.IsEnabled = false;
+        status.Text = "Checking…";
+        var started = DateTimeOffset.UtcNow;
+        await Task.WhenAll(entries.Select(e => e.Check()).ToArray());
+        if (closed) return;
+        busy = false;
+        refresh.IsEnabled = true;
+        status.Text = entries.Count == 0 ? "" : $"Checked {DateTime.Now:HH:mm:ss}";
+        next = started.AddSeconds(settings.Seconds ?? 0);
+        if (pending) { pending = false; await Refresh(); }
+    }
+}

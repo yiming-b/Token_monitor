@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+out/
+*.local.json
+settings.json
+auth.json
+.env

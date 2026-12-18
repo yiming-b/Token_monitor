@@ -1,0 +1,138 @@
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using TokenMonitor;
+
+static class Tests
+{
+    static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+        Console.WriteLine("PASS " + message);
+    }
+
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        string path = Directory.CreateTempSubdirectory("token-monitor-test-").FullName;
+        try
+        {
+            Check(Settings.Interval("1", false) == 1 && Settings.Interval("3600", false) == 3600 &&
+                Settings.Interval("60", true) == 3600, "interval boundaries");
+            Check(new[] { "0", "-1", "3601", "1.5", "x", "999999999999" }.All(s =>
+                Settings.Interval(s, false) == null) && Settings.Interval("61", true) == null, "invalid intervals");
+            var sample = new Settings { Seconds = null, Pinned = true };
+            sample.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1", path));
+            sample.Accounts[0] = sample.Accounts[0] with { Name = "Research" };
+            var config = Path.Combine(path, "monitor.json");
+            sample.Save(config);
+            var saved = Settings.Load(config);
+            Check(saved.Seconds == null && saved.Pinned && saved.Accounts.SequenceEqual(sample.Accounts),
+                "manual mode, multiple profiles and renamed account persist");
+            Check(new Account(Source.Codex, "Other", path + "\\").SameProfile(new(Source.Codex, "One", path))
+                && !sample.Accounts[0].SameProfile(sample.Accounts[1]), "duplicate profile detection");
+
+            using var raw = JsonDocument.Parse("""
+                {"rateLimits":{"primary":{"usedPercent":70,"windowDurationMins":10080},
+                "secondary":{"usedPercent":13,"windowDurationMins":300}}}
+                """);
+            var result = Usage.FromCodex(raw.RootElement);
+            Check(result.Weekly?.Remaining == 30 && result.FiveHour?.Remaining == 87, "duration-based mapping");
+            using var single = JsonDocument.Parse("""
+                {"rateLimits":{"primary":{"usedPercent":4,"windowDurationMins":15},
+                "secondary":{"usedPercent":0,"windowDurationMins":10080}}}
+                """);
+            var partial = Usage.FromCodex(single.RootElement);
+            Check(partial.FiveHour == null && partial.Weekly?.Remaining == 100, "unsupported window stays empty");
+
+            var file = Path.Combine(path, "settings.json");
+            File.WriteAllText(file, """{"theme":"dark","statusLine":{"command":"my-script"}}""");
+            bool refused = false;
+            try { ClaudeStatus.Configure(path, true); } catch (UsageException) { refused = true; }
+            Check(refused && File.ReadAllText(file).Contains("my-script"), "existing Claude command protected");
+            File.WriteAllText(file, """{"theme":"dark"}""");
+            ClaudeStatus.Configure(path, true);
+            Check(File.ReadAllText(file).Contains("--claude-status") && Directory.GetFiles(path, "*.bak").Length == 1,
+                "status line connected with backup");
+            ClaudeStatus.Configure(path, false);
+            Check(File.ReadAllText(file).Contains("dark") && !File.ReadAllText(file).Contains("statusLine"),
+                "disconnect preserves unrelated settings");
+            var input = new StringReader("""
+                {"session_id":"private_info","rate_limits":{"five_hour":{"used_percentage":100,"resets_at":1},
+                "seven_day":{"used_percentage":32.5}}}
+                """);
+            ClaudeStatus.Capture(path, input, TextWriter.Null);
+            var snapshot = ClaudeStatus.Snapshot(path);
+            Check(!File.ReadAllText(snapshot).Contains("private_info"), "capture discards unrelated fields");
+            var usage = new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult();
+            Check(usage.FiveHour?.Remaining == 0 && usage.FiveHour.Expired(DateTimeOffset.Now)
+                && usage.Weekly?.Remaining == 67.5, "Claude snapshot and expiration");
+            File.WriteAllText(snapshot, """{"five_hour":{"used_percentage":-1}}""");
+            bool invalid = false;
+            try { new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult(); }
+            catch (JsonException) { invalid = true; }
+            Check(invalid, "invalid readings rejected");
+            if (args.Contains("--live"))
+            {
+                using var reader = new CodexReader(sample.Accounts[0]);
+                for (int i = 1; i <= 2; i++)
+                {
+                    var live = reader.ReadAsync(default).GetAwaiter().GetResult();
+                    Check(live.FiveHour != null && live.Weekly != null, $"live Codex refresh {i}");
+                }
+            }
+            if (args.Contains("--preview") || args.Contains("--ui"))
+            {
+                var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                app.InitializeComponent();
+                if (args.Contains("--preview")) Preview();
+                if (args.Contains("--ui")) Smoke.Run(path);
+            }
+        }
+        finally { Directory.Delete(path, true); }
+    }
+
+    static void Preview()
+    {
+
+        var settings = new Settings();
+        settings.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1"));
+        var window = new MonitorWindow(settings);
+        var root = (FrameworkElement)window.Content;
+        var now = DateTimeOffset.Now;
+
+        void Layout()
+        {
+            root.InvalidateMeasure();
+            root.Measure(new Size(window.Width, 1000));
+            root.Arrange(new Rect(0, 0, window.Width, root.DesiredSize.Height));
+            root.UpdateLayout();
+        }
+        Layout();
+        var cards = Descendants(root).OfType<UsageCard>().ToList();
+        Check(cards.Count == 2, "two account cards visible");
+        cards[0].Render(new(new(86, now.AddMinutes(125)), new(48, now.AddHours(84)), now), null);
+        cards[1].Render(new(new(19, now.AddMinutes(39)), new(8, now.AddHours(12)), now), null);
+        Layout();
+        Layout();
+        Console.WriteLine($"Height {root.DesiredSize.Height} actual {root.ActualHeight}");
+        var bitmap = new RenderTargetBitmap((int)window.Width, (int)root.DesiredSize.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        Directory.CreateDirectory("out");
+        using var stream = File.Create("out/preview.png");
+        encoder.Save(stream);
+    }
+
+    static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
+}

@@ -1,0 +1,30 @@
+Add-Type -AssemblyName System.Drawing
+$icon = [IO.BinaryWriter]::new([IO.File]::Create("$PSScriptRoot\..\src\TokenMonitor.ico"))
+try {
+    $icon.Write([uint16]0)
+    $icon.Write([uint16]1)
+    $icon.Write([uint16]1)
+    $icon.Write([int]0)
+    $icon.Write([uint16]1)
+    $icon.Write([uint16]32)
+    $img = [Drawing.Bitmap]::new(256,256)
+    $g = [Drawing.Graphics]::FromImage($img)
+    $g.SmoothingMode = "AntiAlias"
+    $shape = [Drawing.Drawing2D.GraphicsPath]::new()
+    $shape.AddArc(0,0,112,112,180,90)
+    $shape.AddArc(143,0,112,112,270,90)
+    $shape.AddArc(143,143,112,112,0,90)
+    $shape.AddArc(0,143,112,112,90,90)
+    $shape.CloseFigure()
+    $g.FillPath([Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml('#15263C')), $shape)
+    $pen = [Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml('#5FE1C0'), 34)
+    $pen.StartCap = $pen.EndCap = 'Round'
+    $g.DrawLine($pen,70,142,70,187)
+    $g.DrawLine($pen,128,67,128,187)
+    $g.DrawLine($pen,186,103,186,187)
+    $stream = [IO.MemoryStream]::new()
+    $img.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+    $icon.Write([int]$stream.Length)
+    $icon.Write([int]22)
+    $icon.Write($stream.ToArray())
+} finally { $icon.Dispose(); $g.Dispose(); $img.Dispose() }
