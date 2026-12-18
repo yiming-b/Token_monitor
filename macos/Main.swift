@@ -58,6 +58,9 @@ struct Launcher {
 }
 
 func testProviders() throws {
+    let screen = "Current session\n ▉▉▉ 23% used\nCurrent week (all models) 4% used\nResets 10pm"
+    precondition(ClaudeUsage.parse(screen)?.windows.map(\.remaining) == [77,96])
+    precondition(ClaudeUsage.parse("Loading usage data…") == nil)
     let local = try Reading.parse(["five_hour": ["used_percentage": 12], "seven_day": ["used_percentage": 90]])
     precondition(local.windows.map(\.remaining) == [88, 10])
     let free = try Reading.parse(["rateLimitsByLimitId": ["codex": ["planType": "free",

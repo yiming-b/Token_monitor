@@ -31,6 +31,7 @@ struct Preferences: Codable {
     @Published var now = Date()
     @Published var editing: Account?
     @Published var warning: String?
+    @Published var feedback = false
     @Published var busy = Set<UUID>()
     private var providers = [UUID: Provider]()
     private var last = Date.distantPast
@@ -145,7 +146,7 @@ struct Tile: View {
     var info: String {
         var lines = [model.name(account), summary]
         for q in reading.windows {
-            let percent = q.value(model.now).map { "\(Int($0.rounded()))% left" } ?? "Awaiting update"
+            let percent = q.value(model.now).map { "\(Int($0.rounded()))% left" } ?? "Window ended · refresh to check"
             lines.append(q.label(false) + " · " + percent + (q.reset.map { " · " + $0.formatted() } ?? ""))
         }
         if let error = reading.error { lines.append(error) }

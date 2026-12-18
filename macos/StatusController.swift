@@ -14,12 +14,26 @@ private final class UsagePanel: NSPanel {
     private var editor: NSWindow?
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
+    private var reminder: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let button = item.button!
-        let icon = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: "Token Monitor")
-        icon?.isTemplate = true
+        let icon = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            let screen = NSBezierPath(roundedRect: NSRect(x: 1, y: 4, width: 18, height: 13), xRadius: 2, yRadius: 2)
+            screen.lineWidth = 1.6
+            screen.stroke()
+            NSBezierPath(rect: NSRect(x: 9, y: 1, width: 2, height: 3)).fill()
+            NSBezierPath(rect: NSRect(x: 5, y: 0, width: 10, height: 1.5)).fill()
+            let coin = NSBezierPath(ovalIn: NSRect(x: 5.5, y: 6, width: 9, height: 9))
+            coin.appendRect(NSRect(x: 7.5, y: 12, width: 5, height: 1.2))
+            coin.appendRect(NSRect(x: 9.25, y: 8, width: 1.5, height: 4))
+            coin.windingRule = .evenOdd
+            coin.fill()
+            return true
+        }
+        icon.isTemplate = true
         button.image = icon
         button.toolTip = "Token Monitor"
         button.target = self
@@ -33,6 +47,9 @@ private final class UsagePanel: NSPanel {
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         panel.contentView = host
+        model.$feedback.receive(on: RunLoop.main).sink { [weak self] _ in
+            if let self, self.panel.isVisible { self.layout() }
+        }.store(in: &subscriptions)
         model.$prefs.receive(on: RunLoop.main).sink { [weak self] _ in
             if let self, self.panel.isVisible { self.layout() }
         }.store(in: &subscriptions)
@@ -74,6 +91,14 @@ private final class UsagePanel: NSPanel {
     @objc private func show() {
         NSApp.activate(ignoringOtherApps: true)
         if let editor { editor.makeKeyAndOrderFront(nil); return }
+        if !testing {
+            reminder?.cancel()
+            model.feedback = true
+            reminder = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
+                if !Task.isCancelled { self?.model.feedback = false }
+            }
+        }
         layout()
         panel.makeKeyAndOrderFront(nil)
     }

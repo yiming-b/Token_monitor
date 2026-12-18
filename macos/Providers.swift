@@ -157,6 +157,10 @@ final class Provider: @unchecked Sendable {
     private var identity = Object()
     private var identityError: String?
     private var checked = Date.distantPast
+    private var lastLive: Reading?
+    private var nextCheck = Date.distantPast
+    private var lastAttempt = Date.distantPast
+    private var unavailable = false
     func read(_ account: Account, force: Bool) throws -> Reading {
         dispatchPrecondition(condition: .onQueue(queue))
         if account.source == .codex {
@@ -166,12 +170,32 @@ final class Provider: @unchecked Sendable {
             } catch { rpc = nil; throw error }
         }
         if account.source == .claude && (force || checked.timeIntervalSinceNow < -60) {
-            do { identity = try Command(account).identity(); identityError = nil }
+            do {
+                let updated = try Command(account).identity()
+                if updated["email"] as? String != identity["email"] as? String { lastLive = nil }
+                identity = updated
+                identityError = nil
+            }
             catch { identity = [:]; identityError = error.localizedDescription }
             checked = Date()
         }
         var reading = Reading()
-        if account.source == .claude && !fm.fileExists(atPath: account.snapshot.path) {
+        if account.source == .claude && (force || Date() >= nextCheck) {
+            lastAttempt = Date()
+            unavailable = true
+            if identityError == nil, let result = try? ClaudeUsage.read(Command(account)) {
+                lastLive = result
+                unavailable = false
+            }
+            nextCheck = Date().addingTimeInterval(300)
+            if !unavailable, let reset = lastLive?.windows.compactMap(\.reset).min() {
+                nextCheck = min(nextCheck, reset.addingTimeInterval(1))
+            }
+        }
+        let stamp = try? account.snapshot.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if account.source == .claude, let lastLive, (lastLive.date ?? .distantPast) >= (stamp ?? .distantPast) {
+            reading = lastLive
+        } else if account.source == .claude && !fm.fileExists(atPath: account.snapshot.path) {
             reading.error = "Connect tracking in Edit, then run /usage in Claude Code."
         } else {
             let file = account.snapshot
@@ -182,6 +206,9 @@ final class Provider: @unchecked Sendable {
         if account.source == .claude {
             reading.email = identity["email"] as? String ?? ""
             reading.tier = identity["subscriptionType"] as? String ?? ""
+            if unavailable && (reading.date ?? .distantPast) < lastAttempt {
+                reading.error = "Live check unavailable. Run /usage in Claude Code."
+            }
             if let identityError { reading.error = identityError }
         }
         return reading

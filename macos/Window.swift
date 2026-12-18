@@ -20,7 +20,10 @@ struct Dashboard: View {
     }
     var banner: some View {
         HStack(spacing: tiny ? 3 : 12) {
-            if !narrow { Text("Token Monitor").font(.system(size: 14, weight: .semibold)) }
+            if !narrow {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 25, height: 25)
+                Text("Token Monitor").font(.system(size: 14, weight: .semibold))
+            }
             if !tiny { Spacer(minLength: 0) }
             Button { model.editing = Account() } label: {
                 HStack(spacing: 5) {
@@ -109,6 +112,14 @@ struct Dashboard: View {
             }
             if let warning = model.warning { Text(warning).font(.caption).foregroundColor(.orange).padding(.horizontal) }
             footer
+            if model.feedback {
+                VStack(spacing: 2) {
+                    Text("If you have any suggestion or advice, please email")
+                    Text(verbatim: "yiming.bian1217@gmail.com").lineLimit(1).minimumScaleFactor(0.75)
+                }
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .padding(.horizontal, 8).padding(.bottom, 10)
+            }
         }
         .frame(width: compact ? CGFloat(columns * 122 + 22) : 388).fixedSize(horizontal: true, vertical: true)
         .background(theme[1]).clipShape(RoundedRectangle(cornerRadius: 13))
