@@ -32,7 +32,7 @@ sealed class SnapshotReader(Account account) : IUsageReader
         var observed = File.GetLastWriteTimeUtc(path);
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellation));
         var usage = Usage.FromSnapshot(doc.RootElement, observed);
-        if (usage.FiveHour == null && usage.Weekly == null)
+        if (usage.Windows.Count == 0)
             throw new UsageException("No 5-hour or weekly data in snapshot.");
         return usage;
     }
@@ -151,7 +151,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.3.1"
+                        version = "0.4.0"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);

@@ -91,8 +91,19 @@ static class Atomic
     }
 }
 
-record Quota(double Remaining, DateTimeOffset? Reset)
+record Quota(int Minutes, double Remaining, DateTimeOffset? Reset)
 {
+    public string Label => Minutes switch
+    {
+        1 => "1 minute",
+        60 => "1 hour",
+        1440 => "Daily",
+        10080 => "Weekly",
+        _ when Minutes % 1440 == 0 => $"{Minutes / 1440} days",
+        _ when Minutes % 60 == 0 => $"{Minutes / 60} hours",
+        _ => $"{Minutes} min"
+    };
+
     public bool Expired(DateTimeOffset now) => Reset <= now;
     public string Display => Remaining switch
     {
@@ -102,40 +113,50 @@ record Quota(double Remaining, DateTimeOffset? Reset)
     };
 }
 
-record Usage(Quota? FiveHour, Quota? Weekly, DateTimeOffset Observed)
+record Usage(IReadOnlyList<Quota> Windows, DateTimeOffset Observed, string? Plan = null)
 {
+    public Quota? FiveHour => Windows.FirstOrDefault(q => q.Minutes == 300);
+    public Quota? Weekly => Windows.FirstOrDefault(q => q.Minutes == 10080);
+
     public static Usage FromCodex(JsonElement result)
     {
         var limits = result.GetProperty("rateLimits");
         if (result.TryGetProperty("rateLimitsByLimitId", out var ids) &&
-            ids.ValueKind == JsonValueKind.Object && ids.TryGetProperty("codex", out var codex))
+            ids.ValueKind == JsonValueKind.Object && ids.TryGetProperty("codex", out var codex) &&
+            codex.ValueKind == JsonValueKind.Object)
             limits = codex;
-        Quota? shortTerm = null, weekly = null;
+        if (limits.ValueKind != JsonValueKind.Object)
+            throw new UsageException("Codex did not report usage limits for this account.");
+        var windows = new List<Quota>(2);
         foreach (var key in new[] { "primary", "secondary" })
         {
             if (!limits.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) continue;
-            if (!w.TryGetProperty("windowDurationMins", out var duration) || duration.ValueKind != JsonValueKind.Number) continue;
-            switch (duration.GetInt32())
-            {
-                case 300: shortTerm = Parse(w, "usedPercent", "resetsAt"); break;
-                case 10080: weekly = Parse(w, "usedPercent", "resetsAt"); break;
-            }
+            if (!w.TryGetProperty("windowDurationMins", out var duration) || duration.ValueKind != JsonValueKind.Number ||
+                !duration.TryGetInt32(out int minutes) || minutes <= 0) continue;
+            if (Parse(w, minutes, "usedPercent", "resetsAt") is { } quota) windows.Add(quota);
         }
-        if (shortTerm == null && weekly == null)
-            throw new UsageException("No 5-hour or weekly limit for this profile.");
-        return new(shortTerm, weekly, DateTimeOffset.UtcNow);
+        if (windows.Count == 0)
+            throw new UsageException("Codex did not report usage limits for this account.");
+        windows.Sort((a, b) => a.Minutes.CompareTo(b.Minutes));
+        string? plan = limits.TryGetProperty("planType", out var p) && p.ValueKind == JsonValueKind.String
+            ? p.GetString() : null;
+        return new(windows, DateTimeOffset.UtcNow, plan);
     }
 
     public static Usage FromSnapshot(JsonElement root, DateTimeOffset observed)
     {
         if (root.TryGetProperty("rate_limits", out var limits)) root = limits;
-        Quota? Read(string key) => root.ValueKind == JsonValueKind.Object &&
-            root.TryGetProperty(key, out var w) && w.ValueKind == JsonValueKind.Object
-            ? Parse(w, "used_percentage", "resets_at") : null;
-        return new(Read("five_hour"), Read("seven_day"), observed);
+        var windows = new List<Quota>(2);
+        foreach (var (key, minutes) in new[] { ("five_hour", 300), ("seven_day", 10080) })
+        {
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(key, out var w) &&
+                w.ValueKind == JsonValueKind.Object &&
+                Parse(w, minutes, "used_percentage", "resets_at") is { } quota) windows.Add(quota);
+        }
+        return new(windows, observed);
     }
 
-    private static Quota? Parse(JsonElement window, string percent, string reset)
+    private static Quota? Parse(JsonElement window, int minutes, string percent, string reset)
     {
         if (!window.TryGetProperty(percent, out var used) || used.ValueKind == JsonValueKind.Null) return null;
         double value = used.GetDouble();
@@ -143,7 +164,7 @@ record Usage(Quota? FiveHour, Quota? Weekly, DateTimeOffset Observed)
         DateTimeOffset? time = window.TryGetProperty(reset, out var timestamp) &&
             timestamp.ValueKind == JsonValueKind.Number
             ? DateTimeOffset.FromUnixTimeSeconds(timestamp.GetInt64()) : null;
-        return new(100 - value, time);
+        return new(minutes, 100 - value, time);
     }
 }
 

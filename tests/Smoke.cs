@@ -131,6 +131,18 @@ static class Smoke
             if (!ClaudeStatus.Connected(local) || fake.Used != null || settings.Accounts.Count != 3)
                 throw new Exception("Did not reuse existing login");
             Wait(() => HasText(window, "ClaudeCode_1"));
+            bool LauncherVisible(Window owner) => Find<Button>(owner).Any(b => b.IsVisible &&
+                System.Windows.Automation.AutomationProperties.GetName(b) == "Open Claude Code for ClaudeCode_1");
+            Wait(() => LauncherVisible(window));
+            File.WriteAllText(ClaudeStatus.Snapshot(local), """{"five_hour":{"used_percentage":37}}""");
+            Click(window, "Refresh now (F5)");
+            Wait(() => HasText(window, "63%") && !LauncherVisible(window));
+            WithDialog(window, "Edit ClaudeCode_1", dialog =>
+            {
+                if (!LauncherVisible(dialog)) throw new Exception("Missing launcher in Claude account editor");
+                Click(dialog, "Cancel");
+            });
+            Console.WriteLine("PASS Claude launcher appears during setup, then stays available from Edit");
             var initial = File.ReadAllText(Path.Combine(local, "settings.json"));
             WithDialog(window, "Add account", dialog =>
             {

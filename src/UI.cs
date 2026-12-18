@@ -49,6 +49,39 @@ static class UI
         return button;
     }
 
+    public static Button ClaudeButton(Account account)
+    {
+        var caption = Text("  Open Claude Code", 13, Blue, true);
+        var open = Button(Row(Glyph("\uE8A7", 13, Blue), caption),
+            $"Open Claude Code for {account.Name}", () => { });
+        open.Click += async (_, _) =>
+        {
+            using var lifetime = new CancellationTokenSource();
+            void Cancel(object sender, RoutedEventArgs e) => lifetime.Cancel();
+            open.Unloaded += Cancel;
+            open.IsEnabled = false;
+            caption.Text = "  Checking login…";
+            try { await ClaudeCli.OpenAsync(account, lifetime.Token); }
+            catch (Exception e)
+            {
+                if (!lifetime.IsCancellationRequested)
+                    MessageBox.Show(Window.GetWindow(open), e is UsageException ? e.Message :
+                        "Couldn’t verify Claude Code sign-in. Check your connection and try again.", "Claude Code");
+            }
+            finally
+            {
+                open.Unloaded -= Cancel;
+                open.IsEnabled = true;
+                caption.Text = "  Open Claude Code";
+            }
+        };
+        open.ToolTip = "Open a subscription session. Run /usage to update the reading.";
+        open.Margin = new Thickness(0, 9, 0, 0);
+        open.Background = Color("#EAF1FF");
+        open.HorizontalAlignment = HorizontalAlignment.Left;
+        return open;
+    }
+
     public static StackPanel Row(params UIElement[] items)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };

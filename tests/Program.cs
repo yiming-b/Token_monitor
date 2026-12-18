@@ -44,7 +44,23 @@ static class Tests
                 "secondary":{"usedPercent":0,"windowDurationMins":10080}}}
                 """);
             var partial = Usage.FromCodex(single.RootElement);
-            Check(partial.FiveHour == null && partial.Weekly?.Remaining == 100, "unsupported window stays empty");
+            Check(partial.FiveHour == null && partial.Weekly?.Remaining == 100 &&
+                partial.Windows[0].Label == "15 min" && partial.Windows[0].Remaining == 96,
+                "short windows use the reported duration");
+            using var free = JsonDocument.Parse("""
+                {"rateLimits":{"planType":"free","primary":{"usedPercent":0,"windowDurationMins":43200,
+                "resetsAt":1900000000},"secondary":null}}
+                """);
+            var monthly = Usage.FromCodex(free.RootElement);
+            Check(monthly.Plan == "free" && monthly.Windows.Single().Label == "30 days" &&
+                monthly.Windows.Single().Remaining == 100 && monthly.Windows.Single().Reset?.ToUnixTimeSeconds() == 1900000000 &&
+                monthly.FiveHour == null && monthly.Weekly == null, "Free profile uses its single 30-day window");
+            using var emptyWindows = JsonDocument.Parse("""
+                {"rateLimits":{"primary":{"windowDurationMins":0,"usedPercent":0},"secondary":null}}
+                """);
+            bool missing = false;
+            try { Usage.FromCodex(emptyWindows.RootElement); } catch (UsageException) { missing = true; }
+            Check(missing, "missing limits never become a full allowance");
 
             var file = Path.Combine(path, "settings.json");
             File.WriteAllText(file, """{"theme":"dark","statusLine":{"command":"my-script"}}""");
@@ -118,12 +134,21 @@ static class Tests
                         var reading = liveReader.ReadAsync(default).GetAwaiter().GetResult();
                         Check(reading.FiveHour != null || reading.Weekly != null, "installed Claude card reads real usage");
                     }
+                    if (args.Contains("--profiles"))
+                        foreach (var card in existing.Accounts.Where(a => a.Source == Source.Codex && a.Path.Length > 0))
+                        {
+                            using var extraReader = IUsageReader.For(card);
+                            var reading = extraReader.ReadAsync(default).GetAwaiter().GetResult();
+                            Check(reading.Windows.Count > 0, "separate Codex profile reads live " +
+                                string.Join(" + ", reading.Windows.Select(w => $"{w.Label} ({w.Display})")));
+                        }
                 }
                 using var reader = new CodexReader(sample.Accounts[0]);
                 for (int i = 1; i <= 2; i++)
                 {
                     var live = reader.ReadAsync(default).GetAwaiter().GetResult();
-                    Check(live.FiveHour != null && live.Weekly != null, $"live Codex refresh {i}");
+                    Check(live.Windows.Count > 0, $"live Codex refresh {i} " +
+                        string.Join(" + ", live.Windows.Select(w => w.Label)));
                 }
             }
             if (args.Contains("--preview") || args.Contains("--ui"))
@@ -142,6 +167,7 @@ static class Tests
 
         var settings = new Settings();
         settings.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1"));
+        settings.Accounts.Add(new Account(Source.Codex, "ChatGPT_2"));
         var window = new MonitorWindow(settings);
         var root = (FrameworkElement)window.Content;
         var now = DateTimeOffset.Now;
@@ -155,11 +181,18 @@ static class Tests
         }
         Layout();
         var cards = Descendants(root).OfType<UsageCard>().ToList();
-        Check(cards.Count == 2, "two account cards visible");
-        cards[0].Render(new(new(86, now.AddMinutes(125)), new(48, now.AddHours(84)), now), null);
-        cards[1].Render(new(new(19, now.AddMinutes(39)), new(8, now.AddHours(12)), now), null);
+        Check(cards.Count == 3, "three account cards visible");
+        cards[0].Render(new([new(300, 86, now.AddMinutes(125)), new(10080, 48, now.AddHours(84))], now, "edu_plus"), null);
+        cards[1].Render(new([new(300, 19, now.AddMinutes(39)), new(10080, 8, now.AddHours(12))], now), null);
+        cards[2].Render(new([new(43200, 100, now.AddDays(29).AddHours(20))], now, "free"), null);
         Layout();
         Layout();
+        Check(Descendants(cards[1]).OfType<System.Windows.Controls.Button>()
+            .All(b => b.Visibility != Visibility.Visible || b.ToolTip?.ToString()?.Contains("/usage") != true),
+            "Claude launcher hidden after a reading");
+        var meter = Descendants(cards[2]).OfType<System.Windows.Controls.TextBlock>().Single(b => b.Text == "30 days");
+        Check(((FrameworkElement)((FrameworkElement)meter.Parent).Parent).ActualWidth > 280,
+            "single window uses full card width");
         Console.WriteLine($"Height {root.DesiredSize.Height} actual {root.ActualHeight}");
         var bitmap = new RenderTargetBitmap((int)window.Width, (int)root.DesiredSize.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(root);

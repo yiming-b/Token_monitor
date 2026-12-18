@@ -242,7 +242,7 @@ sealed partial class Editor
                         void UpdateReporting()
                         {
                             reporting.Text = enabled
-                                ? "Usage reporting is on. Open Claude Code from the card and enter /usage to update the reading."
+                                ? "Usage reporting is on. Open Claude Code and enter /usage to update the reading."
                                 : "Enable reporting to add a usage line in Claude Code.";
                             toggle.Content = enabled ? "Turn off usage reporting" : "Enable usage reporting";
                         }
@@ -260,6 +260,7 @@ sealed partial class Editor
                             catch { Warn("Couldn’t update Claude Code. Check that your settings are writable."); }
                         };
                         body.Children.Add(reporting);
+                        body.Children.Add(ClaudeButton(original));
                         toggle.HorizontalAlignment = HorizontalAlignment.Left;
                         body.Children.Add(toggle);
                     }

@@ -1,8 +1,8 @@
 # Token Monitor
 
-A small Windows x64 desktop gadget for tracking the percentage of your five-hour and weekly usage allowances **remaining**. Each card shows one account. A reset countdown appears when the provider reports a reset time. Hover over it for the local date and time.
+A small Windows x64 desktop gadget for tracking **remaining usage** across accounts. Cards adapt to the windows each provider reports, including five-hour, weekly and 30-day allowances. Hover over a reset countdown for the local date and time.
 
-![Example gadget with two accounts and simulated readings](docs/preview.png)
+![Example gadget with three accounts and simulated readings](docs/preview.png)
 
 *Example readings from the UI test.*
 
@@ -34,11 +34,11 @@ New-Item -ItemType Directory -Force -Path $env:CODEX_HOME
 codex login
 ```
 
-The gadget asks the local [Codex app server](https://developers.openai.com/codex/app-server/) for `account/rateLimits/read`. It recognizes 300- and 10,080-minute windows by duration. These are **Codex limits** for the ChatGPT login. Other ChatGPT products and API billing are outside this view. A plan may expose only one window. The reader reuses a local app-server process per profile. No model prompt is sent.
+The gadget asks the local [Codex app server](https://developers.openai.com/codex/app-server/) for `account/rateLimits/read`. These are **Codex limits** for the ChatGPT login. Other ChatGPT products and API billing are outside this view. The app labels each window by its reported duration and shows the plan when available. For example, a profile with a single 43,200-minute allowance gets one full-width **30 days** bar. Two allowances appear side by side, shortest first. The reader reuses a local app-server process per profile. No model prompt is sent.
 
 ### Claude Code
 
-If you already see a Claude Code card, click **Open Claude Code**, enter `/usage` in the new terminal, then refresh the gadget. This reads subscription limits without sending a model prompt.
+For the first reading, click **Open Claude Code**, enter `/usage` in the new terminal, then refresh the gadget. Once a reading arrives, the button disappears from the card. Use **Pencil → Open Claude Code** for future updates. This reads subscription limits without sending a model prompt.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
@@ -86,7 +86,7 @@ dotnet run --project tests -- --live
 .\tools\Install.ps1
 ```
 
-Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
+Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
 
 Settings, including names, profile paths, custom thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and executable. Keep any Codex profiles you still use.
 
