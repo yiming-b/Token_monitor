@@ -10,8 +10,9 @@ A small Windows x64 desktop gadget for tracking the percentage of your five-hour
 
 Open **Token Monitor** from the desktop shortcut. The gadget starts with the default Codex profile named **ChatGPT_1** and a one-minute refresh interval.
 
-- Click the **pencil** to rename an account, change its source, or remove it from the list. Removing a card leaves the login intact.
-- Click **Add account** for another signed-in profile or a local snapshot. Use a distinct profile folder per account on the same provider. The display name is only a label.
+- Click the **pencil** to rename an account, change its connection, or remove it. Removing a card leaves the login intact.
+- Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
+- Click **Add account** and choose a provider. Each account uses a distinct profile or file. The display name is only a label.
 - Click the **clock** to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
 - Drag the dark title bar to move the gadget. The pin toggles always-on-top. Closing the window stops polling.
 
@@ -19,9 +20,13 @@ The percentages reflect subscription rate limits. These limits can vary by model
 
 ## Connect accounts
 
+![Choose an account provider](docs/providers.png)
+
 ### ChatGPT through Codex
 
-Sign in to the Codex desktop app or CLI with your ChatGPT account. Leave the profile folder blank for the default login. For a second login, point the card at its own signed-in `CODEX_HOME` directory. To set one up with a CLI on PATH, run the following in a separate PowerShell window and sign in to that account.
+Choose **Add account → ChatGPT · Codex**. Select **Sign in with ChatGPT** and finish in your browser. The gadget starts [Codex login](https://developers.openai.com/codex/auth/) in a separate `CODEX_HOME` below `%LOCALAPPDATA%\TokenMonitor\Profiles`. Codex manages that profile's login credentials. Keep these folders private. Removing the card leaves the profile on disk.
+
+You can also reuse the default profile if it isn't already listed or browse to a signed-in Codex folder. To set up a folder manually with the CLI on PATH, run the following in a separate PowerShell window.
 
 ```powershell
 $env:CODEX_HOME = Join-Path $HOME '.codex-second'
@@ -33,8 +38,8 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 
 ### Claude Code
 
-1. Choose **Add account → Claude Code**. Leave the profile blank for the default, or select a separate `CLAUDE_CONFIG_DIR` folder.
-2. Select **Connect status line**, review the destination, confirm, then **Save**. This optional step edits that profile's `settings.json` immediately, backing up an existing file next to it. It will refuse to replace a custom status line.
+1. Choose **Add account → Claude Code**. Use the default profile or select a separate `CLAUDE_CONFIG_DIR` folder.
+2. Select **Connect and add**, review the destination and confirm. This edits that profile's `settings.json`, backing up an existing file next to it. It will refuse to replace a custom status line. Clear the checkbox to skip this step if you already have a working snapshot.
 3. Start Claude Code in a trusted project and use it normally. Refresh the gadget after Claude reports usage. The card shows the snapshot time. Polling faster cannot make Claude Code produce new readings.
 
 The integration uses [Claude Code status-line rate limits](https://code.claude.com/docs/en/statusline) and Git Bash on Windows. The command prints a compact usage summary in Claude Code and saves only window percentages and reset times to `token-monitor.json` in the profile. If your login does not provide `rate_limits`, no new snapshot is available.
@@ -47,7 +52,9 @@ printf '%s' "$payload" | "$LOCALAPPDATA/TokenMonitor/TokenMonitor.exe" --claude-
 
 Substitute your profile folder as needed. Before removing a connected card or moving the executable, use **Edit → Disconnect** to remove the command installed by this copy. Custom integrations must be removed in your script.
 
-### Local JSON
+### Gemini and other providers
+
+Choose **Gemini** for a Gemini logo or **Other provider** for a generic icon. Both options require local JSON. There is no live Gemini sign-in in this version.
 
 Choose a JSON file updated by another tool. File modification time is the snapshot time. Include either or both windows. Each `used_percentage` must be between 0 and 100. Optional `resets_at` values are Unix timestamps in seconds.
 
@@ -71,11 +78,13 @@ dotnet run --project tests -- --live
 
 Close the running app before reinstalling. The installer publishes to `out`, copies the executable to `%LOCALAPPDATA%\TokenMonitor` and creates a desktop shortcut. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag makes two read-only checks with the default Codex login. The `--ui` test uses a temporary local file. The `--preview` flag writes simulated readings to `out/preview.png`.
 
-Settings, including names, paths, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. The gadget uses the providers' existing sessions and stores no login credentials. To reset it, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and installed folder.
+Settings, including names, profile paths, custom thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and remove the shortcut and executable. Keep any Codex profiles you still use.
+
+Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) via `@lobehub/icons-static-png` 2.13.0 ([MIT license](src/Assets/LICENSE.txt)). Brand marks belong to their respective owners.
 
 ## Extend
 
 - **Model.cs** defines accounts, settings, quota windows and normalization. Keep missing windows nullable.
 - **Providers.cs** defines `IUsageReader`. Implement `ReadAsync` and `Dispose`, then register the provider in the factory. For any tool that writes a snapshot, the existing file reader may be enough.
-- **Editor.cs** handles account and schedule dialogs. Keep provider choices aligned with the `Source` enum and labels. **UsageCard.cs** draws each card.
+- **Editor.cs** handles shared dialog controls and refresh settings. **AccountEditor.cs** handles provider choice and account setup. **Avatar.cs** draws badges and crops photos. **UsageCard.cs** draws each card.
 - **MonitorWindow.cs** manages the list, timers and provider lifetimes. **ClaudeStatus.cs** handles the opt-in status line. Add fixtures and regression cases under **tests**.

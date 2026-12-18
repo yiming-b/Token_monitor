@@ -22,16 +22,7 @@ sealed class UsageCard : Border
         BorderBrush = Color("#DEE5EF");
         BorderThickness = new Thickness(1);
 
-        var (icon, fg, bg) = account.Source switch
-        {
-            Source.Codex => ("\uE756", "#087766", "#DDF6EE"),
-            Source.Claude => ("\uE706", "#AC4F26", "#FCEBE1"),
-            _ => ("\uE8A5", Blue, "#E7EEFB")
-        };
-        var symbol = Glyph(icon, 18, fg);
-        symbol.HorizontalAlignment = HorizontalAlignment.Center;
-        var badge = Box(symbol, bg, 9, new Thickness(0));
-        badge.Width = badge.Height = 36;
+        var badge = Avatar.Badge(account.Source, account.Photo);
         badge.Margin = new Thickness(0, 0, 10, 0);
         var name = Text(account.Name, 16, Ink, true);
         name.TextTrimming = TextTrimming.CharacterEllipsis;

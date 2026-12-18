@@ -3,17 +3,22 @@ using System.Text.Json.Serialization;
 
 namespace TokenMonitor;
 
-enum Source { Codex, Claude, File }
+enum Source { Codex, Claude, File, Gemini }
 
-record Account(Source Source, string Name, string Path = "")
+record Account(Source Source, string Name, string Path = "", string? Photo = null)
 {
+    [JsonIgnore]
+    public bool IsFile => Source is Source.File or Source.Gemini;
+    [JsonIgnore]
     public string Label => Source switch
     {
         Source.Codex => "ChatGPT · Codex",
         Source.Claude => "Claude Code",
+        Source.Gemini => "Gemini · Local JSON",
         _ => "Local JSON"
     };
 
+    [JsonIgnore]
     public string Location
     {
         get
@@ -26,7 +31,7 @@ record Account(Source Source, string Name, string Path = "")
         }
     }
 
-    public bool SameProfile(Account other) => Source == other.Source &&
+    public bool SameProfile(Account other) => (Source == other.Source || (IsFile && other.IsFile)) &&
         StringComparer.OrdinalIgnoreCase.Equals(System.IO.Path.TrimEndingDirectorySeparator(Location),
             System.IO.Path.TrimEndingDirectorySeparator(other.Location));
 }
@@ -54,7 +59,7 @@ record Settings
         var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Options);
         if (s == null || s.Seconds is < 1 or > 3600 || s.Accounts == null ||
             s.Accounts.Any(a => a == null || !Enum.IsDefined(a.Source) || string.IsNullOrWhiteSpace(a.Name)
-                || a.Path == null || (a.Source == Source.File && a.Path.Length == 0)
+                || a.Path == null || (a.IsFile && a.Path.Length == 0)
                 || (a.Path.Length != 0 && !Path.IsPathFullyQualified(a.Path))) ||
             s.Accounts.Distinct().Count() != s.Accounts.Count)
             throw new InvalidDataException("Invalid account or refresh settings.");

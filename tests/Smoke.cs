@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TokenMonitor;
 
 static class Smoke
@@ -20,6 +21,8 @@ static class Smoke
         try
         {
             Wait(() => HasText(window, "88%"));
+            if (HasText(window, "Remaining usage")) throw new Exception("Old header still visible");
+            TestPhoto(window, folder);
             Write(24);
             Click(window, "Refresh now (F5)");
             Wait(() => HasText(window, "76%"));
@@ -48,17 +51,84 @@ static class Smoke
             });
             WithDialog(window, "Add account", dialog =>
             {
-                Find<ComboBox>(dialog).First().SelectedIndex = 1;
+                Preview(dialog, "providers");
+                Click(dialog, "Claude Code");
+                dialog.UpdateLayout();
                 if (Find<TextBox>(dialog).First().Text != "ClaudeCode_1") throw new Exception("Missing suggested name");
+                Preview(dialog, "claude");
+                Click(dialog, "Back to providers");
+                dialog.UpdateLayout();
+                Click(dialog, "ChatGPT · Codex");
+                dialog.UpdateLayout();
+                Find<RadioButton>(dialog).ElementAt(1).IsChecked = true;
+                Preview(dialog, "codex");
+                Click(dialog, "Back to providers");
+                dialog.UpdateLayout();
+                Click(dialog, "Gemini");
+                dialog.UpdateLayout();
+                Preview(dialog, "gemini");
+                Click(dialog, "Save changes");
+                if (!dialog.IsVisible) throw new Exception("Empty file path accepted");
                 Click(dialog, "Cancel");
             });
+            var second = Path.Combine(folder, "second.json");
+            File.Copy(data, second);
+            WithDialog(window, "Add account", dialog =>
+            {
+                Click(dialog, "Other provider");
+                dialog.UpdateLayout();
+                var field = Find<TextBox>(dialog).Last();
+                field.Text = data;
+                Click(dialog, "Save changes");
+                if (!dialog.IsVisible) throw new Exception("Duplicate file accepted");
+                field.Text = second;
+                Click(dialog, "Save changes");
+                Wait(() => !dialog.IsVisible);
+            });
+            Wait(() => HasText(window, "Local_1"));
         }
         catch { Console.WriteLine(string.Join(" | ", Find<TextBlock>(window).Select(b => b.Text))); throw; }
         finally { window.Close(); }
         var saved = Settings.Load(path);
-        if (saved.Seconds != null || saved.Accounts.Single().Name != "Changed")
+        if (saved.Seconds != null || saved.Accounts.Count != 2 || saved.Accounts[0].Name != "Changed")
             throw new Exception("Settings failed to save");
         Console.WriteLine("PASS WPF manual refresh, edit, interval validation, automatic polling and account dialog");
+    }
+
+    static void TestPhoto(Window owner, string folder)
+    {
+        // Two equal halves in different colors show whether the selected region survives.
+        byte[] pixels = Enumerable.Range(0, 400 * 200)
+            .SelectMany(i => i % 400 < 200 ? new byte[] { 0, 0, 255, 255 } : new byte[] { 255, 0, 0, 255 }).ToArray();
+        var image = BitmapSource.Create(400, 200, 96, 96, PixelFormats.Bgra32, null, pixels, 400 * 4);
+        var photo = PhotoCrop.Encode(image, .5, 0, .5);
+        var file = Path.Combine(folder, "avatars.json");
+        new Settings { Accounts = [new(Source.Codex, "Example", "", photo)] }.Save(file);
+        var badge = Avatar.Badge(Source.Codex, Settings.Load(file).Accounts.Single().Photo);
+        var png = (BitmapSource)((ImageBrush)badge.Background).ImageSource;
+        byte[] center = new byte[4];
+        png.CopyPixels(new Int32Rect(64, 64, 1, 1), center, 4, 0);
+        if (png.PixelWidth != 128 || png.PixelHeight != 128 || center[0] != 255 || center[2] != 0)
+            throw new Exception("Photo crop or save failed");
+        var crop = new PhotoCrop(owner, image) { Opacity = 0, ShowActivated = false };
+        crop.Show();
+        Find<Slider>(crop).Single().Value = 3;
+        crop.UpdateLayout();
+        crop.Close();
+        Console.WriteLine("PASS square photo region, zoom and settings round trip");
+    }
+
+    static void Preview(Editor dialog, string name)
+    {
+        if (!Environment.GetCommandLineArgs().Contains("--preview")) return;
+        dialog.UpdateLayout();
+        var root = (FrameworkElement)dialog.Content;
+        var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create($"out/{name}.png");
+        encoder.Save(file);
     }
 
     static void WithDialog(Window window, string action, Action<Editor> edit)
@@ -88,7 +158,7 @@ static class Smoke
         if (!condition()) throw new TimeoutException("Window did not update");
     }
 
-    static void Click(Window window, string tip) => Find<Button>(window).Single(b => (string?)b.ToolTip == tip)
+    static void Click(Window window, string tip) => Find<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == tip)
         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     static bool HasText(Window window, string text) => Find<TextBlock>(window).Any(t => t.Text == text);

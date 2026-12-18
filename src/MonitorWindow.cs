@@ -10,7 +10,7 @@ namespace TokenMonitor;
 sealed class MonitorWindow : Window
 {
     readonly Settings settings;
-    readonly TextBlock status = Text("Ready", 12, Muted);
+    readonly TextBlock status = Text("Refresh now (F5)", 12, Muted);
     readonly TextBlock rate = Text("", 13, Muted, true);
     readonly Button pin, refresh;
     readonly StackPanel cards = new();
@@ -98,11 +98,9 @@ sealed class MonitorWindow : Window
         root.Children.Add(header);
         refresh = Icon("\uE72C", "Refresh now (F5)", () => _ = Refresh(), Blue);
         refresh.Background = Color("#E2EAF8");
-        status.Margin = new Thickness(0, 0, 10, 0);
-        var heading = Pair(Text("Remaining usage", 15, Ink, true), Row(status, refresh));
-        heading.Margin = new Thickness(17, 12, 14, 11);
-        root.Children.Add(heading);
-        cards.Margin = new Thickness(13, 0, 13, 0);
+        refresh.ToolTip = status;
+        refresh.Margin = new Thickness(0, 0, 3, 0);
+        cards.Margin = new Thickness(13, 12, 13, 0);
         var scroll = new ScrollViewer
         {
             Content = cards,
@@ -111,11 +109,13 @@ sealed class MonitorWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         root.Children.Add(scroll);
-        var add = Button(Row(Glyph("\uE710", 14, Blue), Text("  Add account", 14, Blue, true)), "Add account", () => Edit(null));
+        var add = Button(Row(Glyph("\uE710", 13, White), Text("  Add account", 14, White, true)), "Add account", () => Edit(null));
+        add.Background = Color(Blue);
+        add.Padding = new Thickness(13, 7, 13, 7);
         add.HorizontalAlignment = HorizontalAlignment.Left;
         var schedule = Button(Row(Glyph("\uE823", 14), rate), "Refresh settings", Schedule);
-        var footer = Pair(add, schedule);
-        footer.Margin = new Thickness(6, 0, 6, 9);
+        var footer = Pair(add, Row(refresh, schedule));
+        footer.Margin = new Thickness(13, 2, 6, 13);
         root.Children.Add(footer);
         UpdateRate();
         Rebuild();
@@ -215,7 +215,7 @@ sealed class MonitorWindow : Window
         if (closed) return;
         busy = false;
         refresh.IsEnabled = true;
-        status.Text = entries.Count == 0 ? "" : $"Checked {DateTime.Now:HH:mm:ss}";
+        status.Text = entries.Count == 0 ? "Refresh now (F5)" : $"Refresh now (F5) · Checked {DateTime.Now:HH:mm:ss}";
         next = started.AddSeconds(settings.Seconds ?? 0);
         if (pending) { pending = false; await Refresh(); }
     }

@@ -43,6 +43,41 @@ sealed class CodexReader(Account account) : IUsageReader
     int sequence;
     static readonly Lazy<string?> Binary = new(Locate);
 
+    internal static ProcessStartInfo LoginCommand(string folder)
+    {
+        var binary = Binary.Value ?? throw new UsageException("Install Codex and restart Token Monitor.");
+        var start = new ProcessStartInfo(binary, "login")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        start.Environment["CODEX_HOME"] = folder;
+        return start;
+    }
+
+    public static async Task SignIn(string folder, CancellationToken token)
+    {
+        var start = LoginCommand(folder);
+        Directory.CreateDirectory(folder);
+        using var login = Process.Start(start) ?? throw new UsageException("Could not launch Codex.");
+        login.BeginErrorReadLine();
+        login.BeginOutputReadLine();
+        try
+        {
+            await login.WaitForExitAsync(token);
+            if (login.ExitCode != 0)
+                throw new UsageException("Sign-in didn't finish. Retry or select a signed-in Codex folder.");
+        }
+        finally
+        {
+            // Close only the CLI listener. The browser belongs to the user.
+            if (!login.HasExited) login.Kill();
+        }
+    }
+
     static string? Locate()
     {
         var paths = (Environment.GetEnvironmentVariable("PATH") ?? "")
@@ -111,7 +146,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.1.0"
+                        version = "0.2.0"
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);

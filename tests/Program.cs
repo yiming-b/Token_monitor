@@ -75,6 +75,16 @@ static class Tests
             Check(invalid, "invalid readings rejected");
             if (args.Contains("--live"))
             {
+                var command = CodexReader.LoginCommand(path);
+                Check(command.Environment["CODEX_HOME"] == path && command.Arguments == "login",
+                    "browser login uses a separate Codex home");
+                if (File.Exists(Settings.FileName))
+                {
+                    var existing = Settings.Load(Settings.FileName);
+                    var copy = Path.Combine(path, "local-copy.json");
+                    existing.Save(copy);
+                    Check(Settings.Load(copy).Accounts.SequenceEqual(existing.Accounts), "installed settings compatibility");
+                }
                 using var reader = new CodexReader(sample.Accounts[0]);
                 for (int i = 1; i <= 2; i++)
                 {

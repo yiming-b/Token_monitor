@@ -6,11 +6,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>TokenMonitor.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <AssemblyTitle>Token Monitor</AssemblyTitle>
     <Product>Token Monitor</Product>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets/*.png;Assets/LICENSE.txt" />
     <Using Include="System.IO" />
     <InternalsVisibleTo Include="TokenMonitor.Tests" />
   </ItemGroup>
