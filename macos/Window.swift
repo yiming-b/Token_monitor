@@ -22,7 +22,7 @@ struct Dashboard: View {
     var height: CGFloat {
         let count = model.prefs.accounts.count
         let n = compact ? (count+2)/3 : count
-        return min(492, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
+        return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
     }
     var banner: some View {
         HStack(spacing: 13) {
@@ -42,6 +42,7 @@ struct Dashboard: View {
                 }.pickerStyle(.inline)
             } label: { Image(systemName: "paintpalette") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Window theme")
+                .environment(\.colorScheme, .dark)
             Button { model.prefs.pinned.toggle() } label: {
                 Image(systemName: model.prefs.pinned ? "pin.fill" : "pin")
             }.help(model.prefs.pinned ? "Unpin" : "Keep on top")

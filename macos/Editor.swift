@@ -107,7 +107,9 @@ struct Editor: View {
                 }
             }
         }
-        if duplicate { Text("Already listed. Choose another account.").foregroundStyle(.orange) }
+        if duplicate && (existing || signedIn || account.source.isFile) {
+            Text("Already listed. Choose another account.").foregroundStyle(.orange)
+        }
     }
 
     var body: some View {
@@ -119,7 +121,7 @@ struct Editor: View {
                 }.onChange(of: account.source) { source in
                     account.path = ""
                     account.id = UUID()
-                    existing = !duplicate
+                    existing = !duplicate || source.isFile
                     connected = false
                     signedIn = false
                     error = ""
@@ -150,7 +152,8 @@ struct Editor: View {
                     model.update(account)
                 }.disabled(!canSave).keyboardShortcut(.defaultAction)
             }
-        }.padding(22).frame(width: 390).disabled(working).interactiveDismissDisabled(working)
+        }.padding(22).frame(width: 390).background(Color(nsColor: .windowBackgroundColor))
+        .disabled(working).interactiveDismissDisabled(working)
         .alert("Connect Claude usage tracking?", isPresented: $confirmConnect) {
             Button("Connect") { attempt { try Claude.configure(account, enable: true); connected = true } }
             Button("Cancel", role: .cancel) {}

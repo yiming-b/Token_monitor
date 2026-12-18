@@ -63,6 +63,31 @@ func testProviders() throws {
     let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: dir) }
+    let fake = dir.appendingPathComponent("mock-codex")
+    let script = #"""
+    #!/bin/sh
+    set -eu
+    test "$1" = app-server
+    read -r init
+    echo '{"id":1,"result":{}}'
+    read -r initialized
+    for id in 2 4; do
+        read -r login
+        echo '{"method":"test/notification"}'
+        echo '{"id":'$id',"result":{"account":{"email":"member@example.com","planType":"plus"}}}'
+        read -r usage
+        echo '{"id":'$((id+1))',"result":{"rateLimits":{"primary":{"usedPercent":18,"windowDurationMins":300}}}}'
+    done
+    read -r end
+    """#
+    try script.write(to: fake, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fake.path)
+    let rpc = try RPC(Command(executable: fake))
+    for _ in 1...2 {
+        let data = try rpc.read()
+        precondition(data.email == "member@example.com" && data.tier == "plus" && data.windows.first?.remaining == 82)
+    }
+    print("PASS two refreshes on one isolated Codex subprocess")
     let account = Account(source: .claude, path: dir.path)
     let settings = dir.appendingPathComponent("settings.json")
     try Data(#"{"theme":"dark"}"#.utf8).write(to: settings)

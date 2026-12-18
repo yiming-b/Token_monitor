@@ -1,10 +1,16 @@
 import Foundation
 import AppKit
 
+private let workspace = storage.appendingPathComponent("Workspace")
+
 struct Command {
     let url: URL
     let environment: [String: String]
     var options = [String]()
+    init(executable: URL) {
+        url = executable
+        environment = ["PATH": "/usr/bin:/bin"]
+    }
     init(_ account: Account) throws {
         let source = account.source
         let home = fm.homeDirectoryForCurrentUser.path
@@ -36,7 +42,8 @@ struct Command {
         p.executableURL = url
         p.arguments = options + args
         p.environment = environment
-        p.currentDirectoryURL = storage
+        try fm.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        p.currentDirectoryURL = workspace
         p.standardInput = stdin?.fileHandleForReading ?? FileHandle.nullDevice
         p.standardOutput = stdout?.fileHandleForWriting ?? FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
@@ -75,7 +82,8 @@ struct Command {
         var args = ["/usr/bin/env", "-u", "CLAUDE_CONFIG_DIR", "PATH=" + environment["PATH"]!]
         if !account.path.isEmpty { args.append("CLAUDE_CONFIG_DIR=" + account.path) }
         args += [url.path] + options
-        let text = "#!/bin/sh\ncd " + quote(storage.path) + " || exit 1\nexec " + args.map(quote).joined(separator: " ") + "\n"
+        try fm.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let text = "#!/bin/sh\ncd " + quote(workspace.path) + " || exit 1\nexec " + args.map(quote).joined(separator: " ") + "\n"
         try text.write(to: script, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         guard NSWorkspace.shared.open(script) else { throw Problem("Unable to open Terminal.") }
@@ -99,7 +107,7 @@ final class RPC {
     func send(_ data: Object) throws {
         try input.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: data) + Data([10]))
     }
-    func request(_ method: String, _ params: Object = [:]) throws -> Object {
+    func request(_ method: String, _ params: Any = NSNull()) throws -> Object {
         sequence += 1
         try send(["id": sequence, "method": method, "params": params])
         while process.isRunning || !buffer.isEmpty {
