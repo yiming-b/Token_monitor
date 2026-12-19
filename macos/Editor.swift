@@ -6,25 +6,27 @@ struct Editor: View {
     @State var account: Account
     @State private var working = false
     @State private var error = ""
-    @State private var connected = false
     @State private var confirmRemove = false
-    @State private var confirmConnect = false
     @State private var signedIn = false
-    @State private var checkingClaude = false
+    @State private var legacyStatus = false
+    @State private var missingTool = false
     @State private var browserURL: URL?
     @State private var pending: Progress?
     @State private var verified: Object?
-    @State private var existing = true
     let isNew: Bool
     init(model: Monitor, original: Account) {
         self.model = model
         self.isNew = !model.prefs.accounts.contains(where: { $0.id == original.id })
         self._account = State(initialValue: original)
-        self._existing = State(initialValue: !isNew || !model.prefs.accounts.contains { $0.matches(original) })
+        self._missingTool = State(initialValue: !original.source.isFile && ToolLocator.local.find(original.source) == nil)
+        self._legacyStatus = State(initialValue: !isNew && Claude.hasLegacyStatus(original))
     }
 
     var duplicate: Bool { model.prefs.accounts.contains { $0.id != account.id && $0.matches(account) } }
-    var canSave: Bool { !duplicate && (account.source.isFile ? !account.path.isEmpty : existing || signedIn) }
+    var canSave: Bool { !duplicate && (account.source.isFile ? !account.path.isEmpty : !isNew || signedIn) }
+    func checkTool() {
+        missingTool = !account.source.isFile && ToolLocator.local.find(account.source) == nil
+    }
     func attempt(_ action: () throws -> Void) {
         error = ""
         do { try action() } catch { self.error = error.localizedDescription }
@@ -57,19 +59,10 @@ struct Editor: View {
         error = ""
     }
     func signIn() {
-        if isNew && !existing {
-            account.path = storage.appendingPathComponent("Profiles/\(account.id.uuidString)").path
-        }
-        let selected = account
+        let selected = account.browserProfile
         error = ""
-        if selected.source == .claude && !checkingClaude {
-            attempt {
-                try fm.createDirectory(at: selected.location, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                try Command(selected).openClaude(selected, login: true)
-                checkingClaude = true
-            }
-            return
-        }
+        checkTool()
+        guard !missingTool else { return }
         working = true
         let progress = Progress(totalUnitCount: 1)
         pending = progress
@@ -77,7 +70,13 @@ struct Editor: View {
             let result = Result<Object?, Error> {
                 try fm.createDirectory(at: selected.location, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
                 let command = try Command(selected)
-                if selected.source == .claude { return try command.identity() }
+                if selected.source == .claude {
+                    return try command.signInClaude(cancelled: { progress.isCancelled }) { url in
+                        DispatchQueue.main.async {
+                            if !progress.isCancelled { browserURL = url }
+                        }
+                    }
+                }
                 try RPC(command).signIn(cancelled: { progress.isCancelled }) { url in
                     DispatchQueue.main.async {
                         if !progress.isCancelled { openBrowser(url) }
@@ -91,13 +90,42 @@ struct Editor: View {
                 browserURL = nil
                 working = false
                 switch result {
-                case .success(let identity): verified = identity; signedIn = true; error = ""
-                case .failure(let failure): error = failure.localizedDescription
+                case .success(let identity):
+                    account.path = selected.path
+                    verified = identity
+                    signedIn = true
+                    error = ""
+                case .failure(let failure):
+                    checkTool()
+                    error = failure.localizedDescription
                 }
             }
         }
     }
 
+    var prerequisites: some View {
+        let source = account.source
+        return VStack(alignment: .leading, spacing: 10) {
+            Label("\(source.toolName) required", systemImage: "exclamationmark.circle").font(.headline)
+            Text("Token Monitor couldn’t find the command-line tool that reads usage. A desktop app alone may not include it.")
+            Text("Open Terminal and run the official installer. Then click Check again.")
+            Text(verbatim: source.installer).font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Button("Copy command") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(source.installer, forType: .string)
+                }
+                Link("Install guide", destination: source.installGuide)
+                Spacer()
+                Button("Check again") {
+                    checkTool()
+                    error = missingTool ? "Still missing. Check that \(source.tool) --version works in a new Terminal window." : ""
+                }
+            }
+        }.font(.callout)
+    }
     @ViewBuilder var connection: some View {
         if account.source.isFile {
             Button("Choose usage JSON…") {
@@ -107,27 +135,11 @@ struct Editor: View {
             }
             Text(account.path.isEmpty ? "Choose a file updated by your provider tool." : account.path)
                 .fixedSize(horizontal: false, vertical: true).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        } else if missingTool {
+            prerequisites
         } else {
-            if isNew {
-                Picker("Account", selection: $existing) {
-                    Text("Use this Mac’s login").tag(true)
-                    Text("New login").tag(false)
-                }.pickerStyle(.segmented).labelsHidden().disabled(working).onChange(of: existing) { _ in
-                    account.path = ""
-                    signedIn = false
-                    checkingClaude = false
-                    verified = nil
-                    error = ""
-                }
-            }
-            if existing && isNew {
-                Text("Uses the account already signed in to \(account.source.tool) on this Mac.")
-                    .font(.callout).foregroundStyle(.secondary)
-            } else {
-                if isNew && !working && !signedIn { Text("Sign in through your browser, then return here to save. Your other logins stay separate.").font(.callout) }
-                if checkingClaude && !signedIn {
-                    Text("Finish signing in through Terminal and your browser, then check the login here.").font(.callout)
-                    Button("Restart sign-in") { checkingClaude = false; signIn() }.disabled(working)
+                if isNew && !working && !signedIn {
+                    Text("Sign in through your browser, then return here to add the account. Your other logins stay separate.").font(.callout)
                 }
                 if working {
                     HStack {
@@ -146,33 +158,34 @@ struct Editor: View {
                         }
                     }
                 } else if signedIn {
-                    Label("Signed in. Save to start tracking.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label(isNew ? "Signed in. Click Add account to start tracking." : "Signed in. Save your changes.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
-                    Button(checkingClaude ? "Check login" : "Sign in with \(account.source == .codex ? "ChatGPT" : "Claude")") { signIn() }
+                    Button { signIn() } label: {
+                        Label("Sign in with \(account.source == .codex ? "ChatGPT" : "Claude")", systemImage: "safari")
+                    }.buttonStyle(.borderedProminent)
                 }
-            }
-            if account.source == .claude && canSave {
-                Divider()
-                Text("Saving starts a usage check. You can also connect Claude’s status line for updates while you work.")
-                    .font(.callout)
-                HStack {
-                    Button(connected ? "Connected ✓" : "Connect tracking…") { confirmConnect = true }
-                        .disabled(connected)
-                    Button("Open Claude Code") { attempt { try Command(account).openClaude(account) } }
+                if !isNew && account.source == .claude && model.readings[account.id]?.error?.contains("workspace review") == true {
+                    Text("Claude needs you to review its workspace once in Terminal before it can report usage.").font(.callout)
+                    Button("Review workspace…") { attempt { try Command(account).reviewWorkspace(account) } }
                 }
-                if !isNew {
-                    Button("Disconnect tracking") {
-                        attempt { try Claude.configure(account, enable: false); connected = false; error = "Tracking disconnected." }
+        }
+        if legacyStatus {
+            DisclosureGroup("Previous Claude status line") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("An earlier version added a usage line to Claude Code. You can remove it without stopping this card’s usage checks.").font(.callout)
+                    Button("Remove status line") {
+                        attempt { try Claude.configure(originalProfile, enable: false); legacyStatus = false }
                     }
-                }
+                }.padding(.top, 6)
             }
         }
-        if duplicate && (existing || signedIn || account.source.isFile) {
+        if duplicate && (signedIn || account.source.isFile) {
             Text("Already listed. Choose another account.").foregroundStyle(.orange)
         }
     }
 
-    var selectedStatus: String { account.source == .codex ? "Starting ChatGPT sign-in…" : "Checking Claude login…" }
+    var originalProfile: Account { model.prefs.accounts.first(where: { $0.id == account.id }) ?? account }
+    var selectedStatus: String { account.source == .codex ? "Starting ChatGPT sign-in…" : "Waiting for Claude sign-in…" }
     var fields: some View {
         VStack(alignment: .leading, spacing: 14) {
             if isNew {
@@ -181,15 +194,14 @@ struct Editor: View {
                 }.disabled(working).onChange(of: account.source) { source in
                     account.path = ""
                     account.id = UUID()
-                    existing = !duplicate || source.isFile
-                    connected = false
                     signedIn = false
-                    checkingClaude = false
                     verified = nil
                     error = ""
+                    checkTool()
                 }
             } else { Text(account.source.rawValue).foregroundStyle(.secondary) }
             connection
+            if !isNew || signedIn || account.source.isFile {
             Divider()
             HStack {
                 Avatar(account: account, size: 44)
@@ -203,6 +215,7 @@ struct Editor: View {
             }
             TextField("Display name · defaults to login email", text: $account.name)
             TextField("Subscription tier · automatic", text: $account.tier)
+            }
         }.frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(4)
     }
     var body: some View {
@@ -223,15 +236,12 @@ struct Editor: View {
             }
         }.padding(20).frame(minWidth: 420, idealWidth: 440, minHeight: 330, idealHeight: 520)
         .background(Color(nsColor: .windowBackgroundColor)).onDisappear { pending?.cancel() }
-        .alert("Connect Claude usage tracking?", isPresented: $confirmConnect) {
-            Button("Connect") { attempt { try Claude.configure(account, enable: true); connected = true } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Adds a status line in \(account.location.path)/settings.json. Backs up existing settings and keeps custom status lines. This change takes effect immediately.")
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !working { checkTool(); if !missingTool { error = "" } }
         }
         .alert("Remove this card?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { model.remove(account.id) }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Your login and any Claude status line stay in place.") }
+        } message: { Text(legacyStatus ? "Your login and Claude status line stay in place." : "Your login stays on this Mac.") }
     }
 }

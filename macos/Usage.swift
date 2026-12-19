@@ -29,6 +29,13 @@ struct Account: Identifiable, Codable, Equatable {
     var tier = ""
     var path = ""
     var photo: Data?
+    var browserProfile: Account {
+        var selected = self
+        if path.isEmpty && !source.isFile {
+            selected.path = storage.appendingPathComponent("Profiles/\(id.uuidString)").path
+        }
+        return selected
+    }
     var location: URL { path.isEmpty ? source.standard : URL(fileURLWithPath: path) }
     var snapshot: URL { source.isFile ? location : location.appendingPathComponent("token-monitor.json") }
     func matches(_ other: Account) -> Bool {
@@ -107,6 +114,12 @@ func quote(_ text: String) -> String {
 }
 
 enum Claude {
+    static func hasLegacyStatus(_ account: Account) -> Bool {
+        guard account.source == .claude,
+              let data = try? Data(contentsOf: account.location.appendingPathComponent("settings.json")),
+              let status = (try? decode(data))?["statusLine"] as? Object else { return false }
+        return status["command"] as? String == quote(Bundle.main.executableURL!.path) + " --claude-status " + quote(account.location.path)
+    }
     static func capture(_ data: Data, folder: URL) throws {
         guard let limits = try decode(data)["rate_limits"] as? Object else { return }
         let parsed = try Reading.parse(limits)

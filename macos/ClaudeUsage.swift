@@ -52,7 +52,7 @@ enum ClaudeUsage {
                 let screen = String(decoding: buffer, as: UTF8.self)
                 if let result = parse(screen) { return result }
                 if screen.contains("Do you trust the files") || screen.contains("trust this folder") {
-                    throw Problem("Open Claude Code from Edit and review its workspace prompt. Then refresh.")
+                    throw Problem("Claude needs a workspace review. Choose Edit → Review workspace, then refresh.")
                 }
             }
         }

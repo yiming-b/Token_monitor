@@ -41,16 +41,13 @@ struct Command {
     }
     init(_ account: Account) throws {
         let source = account.source
-        let home = fm.homeDirectoryForCurrentUser.path
+        let locator = ToolLocator.local
         var env = ProcessInfo.processInfo.environment
-        let folders = [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", home + "/.npm-global/bin",
-                       home + "/.volta/bin", home + "/Applications/Codex.app/Contents/Resources",
-                       "/Applications/Codex.app/Contents/Resources"] + (env["PATH"] ?? "/usr/bin:/bin").components(separatedBy: ":")
-        env["PATH"] = folders.filter { $0.hasPrefix("/") }.joined(separator: ":")
-        guard let path = folders.filter({ $0.hasPrefix("/") }).map({ $0 + "/" + source.tool }).first(where: fm.isExecutableFile(atPath:)) else {
-            throw Problem(source == .codex ? "Install the Codex app in Applications or install the Codex CLI, then try again." : "Install Claude Code, then refresh.")
+        guard let executable = locator.find(source) else {
+            throw Problem("Couldn’t find the \(source.toolName). Open Edit for installation steps.")
         }
-        url = URL(fileURLWithPath: path)
+        url = executable
+        env["PATH"] = ([url.deletingLastPathComponent().path] + locator.path).joined(separator: ":")
         if !account.path.isEmpty { env[source.key] = account.path }
         if source == .claude {
             env.removeValue(forKey: "CLAUDE_CODE_OAUTH_TOKEN")
@@ -67,7 +64,7 @@ struct Command {
         environment = env
     }
 
-    func launch(_ args: [String], timeout: Double, stdin: Pipe? = nil, stdout: Pipe? = nil) throws -> Process {
+    func launch(_ args: [String], timeout: Double, stdin: Pipe? = nil, stdout: Pipe? = nil, combineOutput: Bool = false) throws -> Process {
         let p = Process()
         p.executableURL = url
         p.arguments = options + args
@@ -76,7 +73,7 @@ struct Command {
         p.currentDirectoryURL = workspace
         p.standardInput = stdin?.fileHandleForReading ?? FileHandle.nullDevice
         p.standardOutput = stdout?.fileHandleForWriting ?? FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
+        p.standardError = combineOutput ? p.standardOutput : FileHandle.nullDevice
         try p.run()
         try? stdin?.fileHandleForReading.close()
         try? stdout?.fileHandleForWriting.close()
@@ -115,13 +112,60 @@ struct Command {
         return result
     }
 
-    func openClaude(_ account: Account, login: Bool = false) throws {
-        let script = storage.appendingPathComponent("Claude-\(account.id)-\(login ? "login" : "open").command")
+    // Claude Code opens the default browser itself and owns the OAuth callback.
+    // Retain only a validated retry URL, never log or display raw login output.
+    static func claudeLink(_ data: Data) -> URL? {
+        let text = String(decoding: data, as: UTF8.self)
+            .replacingOccurrences(of: #"\x1b\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
+        for line in text.split(whereSeparator: \.isNewline).dropLast(text.last?.isNewline == true ? 0 : 1) {
+            guard let range = line.range(of: "https://") else { continue }
+            let candidate = line[range.lowerBound...].prefix { !$0.isWhitespace }
+            if let url = URL(string: String(candidate)), url.user == nil, url.password == nil,
+               let name = url.host?.lowercased(),
+               ["claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com"].contains(name),
+               url.path.hasSuffix("/oauth/authorize"), url.query != nil { return url }
+        }
+        return nil
+    }
+
+    func signInClaude(cancelled: () -> Bool, retryLink: (URL) -> Void) throws -> Object {
+        if cancelled() { throw CancellationError() }
+        let input = Pipe(), output = Pipe()
+        let p = try launch(["auth", "login", "--claudeai"], timeout: 0, stdin: input, stdout: output, combineOutput: true)
+        defer {
+            try? input.fileHandleForWriting.close()
+            Channel.stop(p)
+        }
+        var received = Data()
+        var offeredLink = false
+        let end = Channel.now + 240
+        while p.isRunning && Channel.now < end {
+            if cancelled() { throw CancellationError() }
+            if let chunk = try? Channel.read(output.fileHandleForReading.fileDescriptor, until: min(end, Channel.now + 0.25), cancelled: cancelled) {
+                if chunk.isEmpty { Thread.sleep(forTimeInterval: 0.05); continue }
+                if !offeredLink && received.count < 64000 {
+                    received.append(chunk)
+                    if let url = Self.claudeLink(received) {
+                        offeredLink = true
+                        retryLink(url)
+                        received.removeAll()
+                    }
+                }
+            }
+        }
+        if cancelled() { throw CancellationError() }
+        guard !p.isRunning, p.terminationStatus == 0 else {
+            throw Problem("Claude sign-in did not finish. Update the Claude Code CLI and try signing in again.")
+        }
+        return try identity()
+    }
+
+    func reviewWorkspace(_ account: Account) throws {
+        let script = storage.appendingPathComponent("Claude-\(account.id)-open.command")
         var args = ["/usr/bin/env", "-u", "CLAUDE_CONFIG_DIR", "-u", "CLAUDE_CODE_OAUTH_TOKEN",
                     "-u", "ANTHROPIC_AUTH_TOKEN", "-u", "ANTHROPIC_API_KEY", "PATH=" + environment["PATH"]!]
         if let path = environment["CLAUDE_CONFIG_DIR"] { args.append("CLAUDE_CONFIG_DIR=" + path) }
         args += [url.path] + options
-        if login { args += ["auth", "login", "--claudeai"] }
         try fm.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let text = "#!/bin/sh\ncd " + quote(workspace.path) + " || exit 1\nexec " + args.map(quote).joined(separator: " ") + "\n"
         try text.write(to: script, atomically: true, encoding: .utf8)
@@ -279,7 +323,7 @@ final class Provider: @unchecked Sendable {
         if account.source == .claude, let lastLive, (lastLive.date ?? .distantPast) >= (stamp ?? .distantPast) {
             reading = lastLive
         } else if account.source == .claude && !fm.fileExists(atPath: account.snapshot.path) {
-            reading.error = "Connect tracking in Edit, then run /usage in Claude Code."
+            reading.error = "No reading yet. Refresh to check Claude usage."
         } else {
             reading = try Self.snapshot(account.snapshot)
         }
@@ -287,7 +331,7 @@ final class Provider: @unchecked Sendable {
             reading.email = identity["email"] as? String ?? ""
             reading.tier = identity["subscriptionType"] as? String ?? ""
             if unavailable && (reading.date ?? .distantPast) < lastAttempt {
-                reading.error = "Live check unavailable. Run /usage in Claude Code."
+                reading.error = "Couldn’t get a fresh reading. Refresh or check your sign-in in Edit."
             }
             if let identityError { reading.error = identityError }
         }

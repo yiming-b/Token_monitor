@@ -27,6 +27,8 @@ struct Launcher {
 @MainActor func testViews() throws {
     _ = NSApplication.shared
     let model = Monitor(preview: true)
+    precondition(model.prefs.accounts.isEmpty)
+    _ = try render(Dashboard(model: model), "empty")
     let accounts = [Account(), Account(source: .claude), Account()]
     model.prefs.accounts = accounts
     for (i, a) in accounts.enumerated() {
@@ -82,6 +84,7 @@ func testProviders() throws {
     let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: dir) }
+    try testSetup(dir)
     let fake = dir.appendingPathComponent("mock-codex")
     let script = #"""
     #!/bin/sh
@@ -162,10 +165,13 @@ func testProviders() throws {
     let settings = dir.appendingPathComponent("settings.json")
     try Data(#"{"theme":"dark"}"#.utf8).write(to: settings)
     try Claude.configure(account, enable: true)
+    precondition(Claude.hasLegacyStatus(account))
     try Claude.configure(account, enable: false)
+    precondition(!Claude.hasLegacyStatus(account))
     let restored = try decode(Data(contentsOf: settings))
     precondition(restored["theme"] as? String == "dark" && restored["statusLine"] == nil)
     try Data(#"{"statusLine":{"command":"custom"}}"#.utf8).write(to: settings)
+    precondition(!Claude.hasLegacyStatus(account))
     do { try Claude.configure(account, enable: true); fatalError("Replaced a custom command") } catch is Problem {}
     print("PASS quota windows, free tier, validation, Claude connect/disconnect and custom status line")
 }

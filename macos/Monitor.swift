@@ -18,7 +18,7 @@ enum Theme: String, Codable, CaseIterable {
     }
 }
 struct Preferences: Codable {
-    var accounts = [Account()]
+    var accounts: [Account] = []
     var theme = Theme.light
     var compact = false
     var pinned = false

@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=0.9.1
+version=0.9.2
 app="out/stage/Token Monitor.app"
 bin="$app/Contents/MacOS/TokenMonitor"
 res="$app/Contents/Resources"

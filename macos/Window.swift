@@ -128,7 +128,10 @@ struct Dashboard: View {
         VStack(spacing: 0) {
             banner
             if model.prefs.accounts.isEmpty {
-                Button("Add account") { model.editing = Account() }.frame(height: 80)
+                VStack(spacing: 10) {
+                    if !tiny { Text("Add your first account to see your usage.").font(.callout).foregroundStyle(.secondary) }
+                    Button("Add account") { model.editing = Account() }.buttonStyle(.borderedProminent)
+                }.frame(height: 96)
             } else {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(compact ? 114 : 358), spacing: 8), count: columns), spacing: 8) {
