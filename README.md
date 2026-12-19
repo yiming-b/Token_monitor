@@ -26,7 +26,7 @@ Token Monitor needs a **command-line tool (CLI)** for each live account you add.
 | Claude | Claude Code CLI (`claude`) and a Claude subscription with Code access | Claude Code session and weekly usage, when reported. |
 | Gemini or another provider | A local usage JSON file from your own tool | The windows in the file |
 
-On macOS, some ChatGPT and Claude desktop releases include the required tools. Other versions install only the chat app or download tools later. Token Monitor 0.9.2 checks the usual command-line locations first, then supported desktop app folders. A desktop app opening successfully does not guarantee its CLI is available.
+On macOS, some ChatGPT and Claude desktop releases include the required tools. Other versions install only the chat app or download tools later. Token Monitor checks the usual command-line locations first, then supported desktop app folders. A desktop app opening successfully does not guarantee its CLI is available.
 
 ### Set up ChatGPT and Codex on Mac
 
@@ -73,7 +73,7 @@ Profiles and preferences stay local to each computer.
 
 - A fresh installation starts empty. Choose **Add**, select **ChatGPT · Codex** or **Claude Code**, and click the provider’s sign-in button. If the button is missing, follow the installation steps above.
 - Finish sign-in in your browser and return to Token Monitor. If needed, choose **Open browser again** or **Copy link** when available. Keep the temporary link private. After verification, click **Add account** to start usage checks. Each new account has its own profile. Repeat to add another login.
-- If Claude asks you to review its workspace, use **Edit → Review workspace** and read Claude’s prompt. This one-time Terminal step is separate from browser sign-in. Refresh after completing it.
+- Claude usage checks run in the background without opening an interactive Terminal. When upgrading from 0.9.2, keep your existing card and click **Refresh** once. Signing in again is only necessary if Claude reports a login problem.
 - Drag the title or the three-dot grip in narrow compact layouts to move the panel. Your position is remembered. Right-click the menu bar icon and choose **Reset panel position** to return it below the icon.
 - Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the palette to choose a theme and the pin to keep the window on top.
 - Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
@@ -121,9 +121,19 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 
 ### Claude Code
 
-On both platforms, startup and manual Refresh run Claude Code’s built-in [`/usage` command](https://code.claude.com/docs/en/commands) in a hidden terminal for a signed-in subscription. No model prompt is sent. Only readings and reset times are used. The terminal output is kept in memory. Automatic refresh checks for newer status-line readings at the selected interval and normally runs the CLI usage check at most once every five minutes, or after a reported reset.
+Startup and manual refresh run Claude Code’s built-in [`/usage` command](https://code.claude.com/docs/en/commands) for a signed-in subscription. The app keeps command output in memory. Automatic refresh checks for newer status-line readings at the selected interval and normally runs the CLI usage check at most once every five minutes, or after a reported reset.
 
-The time beside Refresh indicates when Claude last reported usage. With multiple Claude accounts, it shows the oldest reading. If the CLI is offline, needs setup, or displays an unsupported format, the app keeps the last successful timestamp and marks expired limits unavailable. It never assumes an expired limit is full. Check **Pencil → Open Claude Code** and run `/usage` if the live check fails. The parser expects English labels for the current session and all-model weekly allowance.
+The time beside Refresh indicates when Claude last reported usage. With multiple Claude accounts, it shows the oldest reading. If the CLI is offline, needs setup, or displays an unsupported format, the app keeps the last successful timestamp and marks expired limits unavailable. It never assumes an expired limit is full. The parser expects English labels for the current session and all-model weekly allowance.
+
+#### Mac usage checks
+
+Token Monitor 0.9.3 uses [print mode](https://code.claude.com/docs/en/cli-reference) with `--no-session-persistence --output-format json --print /usage` for the card’s own profile. It reads each available limit separately and ignores model-specific weekly limits. No interactive workspace setup is required. The app disables tools and hooks for this command.
+
+If a check times out, check your network and refresh. If Claude rate-limits the check, wait a few minutes. If the command returns no supported limits, update the [Claude Code CLI](#set-up-claude-code-on-mac) and compare the [Claude usage page](https://claude.ai/settings/usage) for the same account. Your usual Terminal login may be different from the browser profile you added to Token Monitor.
+
+#### Windows usage checks
+
+The Windows app runs the command in a hidden terminal. Choose **Pencil → Open Claude Code** and run `/usage` if the live check fails.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
