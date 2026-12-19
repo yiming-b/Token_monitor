@@ -78,7 +78,7 @@ static class UI
                 caption.Text = "  Open Claude Code";
             }
         };
-        open.ToolTip = "Open a subscription session. Run /usage to update the reading.";
+        open.ToolTip = "Open this profile in Claude Code. Run /usage to compare limits.";
         open.Margin = new Thickness(0, 9, 0, 0);
         open.Background = Color(Tint);
         open.HorizontalAlignment = HorizontalAlignment.Left;

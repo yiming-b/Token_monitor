@@ -14,18 +14,19 @@ interface IUsageReader : IDisposable
     static IUsageReader For(Account account, bool lookupClaude = true) => account.Source switch
     {
         Source.Codex => new CodexReader(account),
-        Source.Claude when lookupClaude => new SnapshotReader(account, ClaudeCli.ProfileAsync, ClaudeTerminal.Run),
+        Source.Claude when lookupClaude => new SnapshotReader(account, ClaudeCli.ProfileAsync, ClaudeCli.UsageAsync),
         _ => new SnapshotReader(account)
     };
 }
 
 sealed class SnapshotReader(Account account,
     Func<string, CancellationToken, Task<LoginInfo?>>? profile = null,
-    Func<string, CancellationToken, Usage?>? probe = null) : IUsageReader
+    Func<string, CancellationToken, Task<Usage>>? probe = null) : IUsageReader
 {
     public LoginInfo? Identity { get; private set; }
     public string? Warning { get; private set; }
     Usage? live;
+    string? loginError;
     DateTimeOffset nextCheck, lastAttempt;
     DateTimeOffset nextLookup;
 
@@ -41,10 +42,12 @@ sealed class SnapshotReader(Account account,
                 var current = await profile(account.Path, cancellation);
                 if (current?.Login != Identity?.Login) live = null;
                 Identity = current;
+                loginError = current == null ? "No Claude subscription login found for this profile." : null;
             }
-            catch (Exception) when (!cancellation.IsCancellationRequested)
+            catch (Exception ex) when (!cancellation.IsCancellationRequested)
             {
                 // A local snapshot remains usable if the CLI is temporarily unavailable.
+                loginError = ex is UsageException ? ex.Message : "Couldn’t check the Claude login. Refresh to try again.";
                 nextLookup = DateTimeOffset.UtcNow.AddMinutes(1);
             }
         }
@@ -52,19 +55,21 @@ sealed class SnapshotReader(Account account,
         if (claude && probe != null && (force || DateTimeOffset.UtcNow >= nextCheck))
         {
             lastAttempt = DateTimeOffset.UtcNow;
-            Usage? fresh = null;
-            if (Identity != null)
+            Warning = loginError;
+            if (loginError == null)
             {
-                try { fresh = await Task.Run(() => probe(account.Path, cancellation), cancellation); }
-                catch (Exception) when (!cancellation.IsCancellationRequested) { }
+                try { live = await probe(account.Path, cancellation); }
+                catch (UsageException ex) { Warning = ex.Message; }
+                catch (Exception) when (!cancellation.IsCancellationRequested)
+                {
+                    Warning = "Couldn’t read Claude usage. Check the CLI installation and refresh.";
+                }
             }
             cancellation.ThrowIfCancellationRequested();
-            if (fresh != null) live = fresh;
-            Warning = fresh == null ? "Live check unavailable. Run /usage in Claude Code." : null;
-            nextCheck = DateTimeOffset.UtcNow.AddMinutes(5);
-            if (fresh != null)
-                foreach (var q in fresh.Windows)
-                    if (q.Reset is { } reset && reset > fresh.Observed && reset < nextCheck)
+            nextCheck = DateTimeOffset.UtcNow.AddMinutes(Warning == null ? 5 : 1);
+            if (Warning == null && live != null)
+                foreach (var q in live.Windows)
+                    if (q.Reset is { } reset && reset > live.Observed && reset < nextCheck)
                         nextCheck = reset.AddSeconds(1);
         }
         if (live != null && (!File.Exists(path) || File.GetLastWriteTimeUtc(path) <= live.Observed.UtcDateTime))
@@ -72,9 +77,7 @@ sealed class SnapshotReader(Account account,
         if (!File.Exists(path))
         {
             if (!claude) throw new UsageException("Snapshot file not found.");
-            throw new UsageException(ClaudeStatus.Connected(account.Location)
-                ? "Open Claude Code, enter /usage, then refresh here."
-                : "Use the pencil to turn on Claude usage reporting.");
+            throw new UsageException(Warning ?? "No Claude usage yet. Refresh to check again.");
         }
         var observed = File.GetLastWriteTimeUtc(path);
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellation));
@@ -201,7 +204,7 @@ sealed class CodexReader(Account account) : IUsageReader
                     {
                         name = "token_monitor",
                         title = "Token Monitor",
-                        version = "0.9.0"
+                        version = typeof(CodexReader).Assembly.GetName().Version!.ToString(3)
                     }
                 }, token);
                 await server.StandardInput.WriteLineAsync("{\"method\":\"initialized\"}".AsMemory(), token);

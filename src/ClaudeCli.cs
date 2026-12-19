@@ -33,29 +33,73 @@ sealed class ClaudeCli : IClaudeLogin
         ["ANTHROPIC_MODEL"] = "",
         ["ANTHROPIC_DEFAULT_SONNET_MODEL"] = "",
         ["ANTHROPIC_DEFAULT_OPUS_MODEL"] = "",
-        ["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = ""
+        ["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = "",
+        ["CLAUDE_CODE_USE_BEDROCK"] = "",
+        ["CLAUDE_CODE_USE_VERTEX"] = "",
+        ["CLAUDE_CODE_USE_FOUNDRY"] = ""
     };
 
     internal static ProcessStartInfo Command(string profile, bool interactive, params string[] arguments)
+        => StartInfo(profile, interactive, false, arguments);
+
+    static ProcessStartInfo StartInfo(string profile, bool interactive, bool usage, params string[] arguments)
     {
         var start = new ProcessStartInfo(Executable())
         {
             WorkingDirectory = Directory.CreateDirectory(Path.Combine(Settings.Folder, "Workspace")).FullName,
             UseShellExecute = false,
             CreateNoWindow = !interactive,
+            RedirectStandardInput = usage,
             RedirectStandardOutput = !interactive,
             RedirectStandardError = !interactive
         };
         foreach (var key in SubscriptionEnv.Keys) start.Environment.Remove(key);
         start.Environment.Remove("CLAUDE_CODE_OAUTH_TOKEN");
         start.ArgumentList.Add("--settings");
-        start.ArgumentList.Add(JsonSerializer.Serialize(new { env = SubscriptionEnv }));
+        if (usage) start.Environment["DISABLE_AUTOUPDATER"] = "1";
+        start.ArgumentList.Add(usage
+            ? JsonSerializer.Serialize(new { env = SubscriptionEnv, remoteControlAtStartup = false, disableAllHooks = true })
+            : JsonSerializer.Serialize(new { env = SubscriptionEnv }));
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         // Explicitly setting the default directory changes where Claude looks
         // for its global state. Inherit the environment for the usual login.
         if (profile.Length != 0)
             start.Environment["CLAUDE_CONFIG_DIR"] = profile;
         return start;
+    }
+
+    internal static ProcessStartInfo UsageCommand(string profile) =>
+        StartInfo(profile, false, true, "--setting-sources", "", "--strict-mcp-config", "--tools", "",
+            "--no-session-persistence", "--output-format", "json", "--print", "/usage");
+
+    public static async Task<Usage> UsageAsync(string profile, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        using var process = Process.Start(UsageCommand(profile)) ?? throw new UsageException("Could not start Claude Code.");
+        try
+        {
+            process.StandardInput.Close();
+            process.BeginErrorReadLine();
+            var reading = await ClaudeUsage.ReadAsync(process.StandardOutput.BaseStream, timeout.Token).ConfigureAwait(false);
+            // Allow the CLI to shut down normally. A descendant holding a pipe
+            // open must never delay the card indefinitely.
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(500));
+            try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+            return reading;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            throw new UsageException("Claude’s usage check timed out. Check your connection and refresh.");
+        }
+        finally
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        }
     }
 
     internal static bool UsesSubscription(JsonElement status) =>

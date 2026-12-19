@@ -17,13 +17,21 @@ static class Tests
     {
         if (args.Contains("--claude-live"))
         {
-            var card = Settings.Load(Settings.FileName).Accounts.First(a => a.Source == Source.Claude);
+            var card = Settings.Load(Settings.FileName).Accounts.FirstOrDefault(a => a.Source == Source.Claude)
+                ?? new Account(Source.Claude, "ClaudeCode_1");
+            var command = ClaudeCli.UsageCommand(card.Path);
+            Check(command.CreateNoWindow && command.RedirectStandardInput && command.RedirectStandardOutput &&
+                command.RedirectStandardError && command.ArgumentList.Skip(2).SequenceEqual(new[] {
+                    "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-session-persistence",
+                    "--output-format", "json", "--print", "/usage" }), "Claude uses isolated print mode");
             using var reader = IUsageReader.For(card);
             var start = DateTimeOffset.UtcNow;
             var first = reader.ReadAsync(default).GetAwaiter().GetResult();
             var second = reader.ReadAsync(default, true).GetAwaiter().GetResult();
-            Check(first.Observed >= start && second.Observed > first.Observed && second.FiveHour != null &&
-                second.Weekly != null && reader.Warning == null, "Claude /usage refresh advances snapshot time");
+            Check(first.Observed >= start && second.Observed > first.Observed && second.Windows.Count > 0 &&
+                reader.Warning == null, "Claude /usage refresh advances snapshot time");
+            Console.WriteLine("Live Claude limits: " + string.Join(", ", second.Windows.Select(w => w.Label +
+                (w.Reset != null ? " with reset" : ""))));
             return;
         }
         string path = Directory.CreateTempSubdirectory("token-monitor-test-").FullName;
@@ -103,20 +111,21 @@ static class Tests
             var usage = new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult();
             Check(usage.FiveHour?.Remaining == 0 && usage.FiveHour.Expired(DateTimeOffset.Now)
                 && usage.Weekly?.Remaining == 67.5, "Claude snapshot and expiration");
-            var current = ClaudeUsage.Parse("\x1b[2J\x1b[1;1HCurrent session\r\n  ▉ 7% used\r\n" +
-                "\x1b[3;1HCurrent week (all models)\r\n ▉ 28% used\r\nResets 6pm");
-            Check(current?.FiveHour?.Remaining == 93 && current.Weekly?.Remaining == 72 &&
-                ClaudeUsage.Parse("Current session\r\n 101% used\r\nCurrent week (all models) 4% used") == null,
-                "Claude terminal parsing and invalid percentage rejection");
+            var current = TestClaudeUsage();
             int calls = 0;
             using var simulated = new SnapshotReader(sample.Accounts[1],
                 (_, _) => Task.FromResult<LoginInfo?>(new("test@example.com", "team")),
-                (_, _) => ++calls == 1 ? current : null);
+                (_, _) => ++calls == 1 ? Task.FromResult(current) : throw new UsageException("Rate limited"));
             var captured = simulated.ReadAsync(default, true).GetAwaiter().GetResult();
             var cached = simulated.ReadAsync(default).GetAwaiter().GetResult();
             var retry = simulated.ReadAsync(default, true).GetAwaiter().GetResult();
-            Check(calls == 2 && captured == current && cached == current && retry == current && simulated.Warning != null,
+            Check(calls == 2 && captured == current && cached == current && retry == current && simulated.Warning == "Rate limited",
                 "manual checks bypass throttle, failed probe retains original timestamp");
+            using var unavailable = new SnapshotReader(new Account(Source.Claude, "Error", Path.Combine(path, "no-snapshot")),
+                (_, _) => Task.FromResult<LoginInfo?>(new("test@example.com", "team")),
+                (_, _) => throw new UsageException("Timed out"));
+            try { unavailable.ReadAsync(default).GetAwaiter().GetResult(); throw new Exception("Missing error"); }
+            catch (UsageException e) { Check(e.Message == "Timed out", "first failure keeps the specific usage error"); }
             File.WriteAllText(snapshot, """{"five_hour":{"used_percentage":-1}}""");
             bool invalid = false;
             try { new SnapshotReader(sample.Accounts[1]).ReadAsync(default).GetAwaiter().GetResult(); }
@@ -198,6 +207,46 @@ static class Tests
             }
         }
         finally { Directory.Delete(path, true); }
+    }
+
+    static Usage TestClaudeUsage()
+    {
+        var now = DateTimeOffset.Parse("2026-12-31T23:30:00Z");
+        Usage Report(string text, bool failed = false, int turns = 0) => ClaudeUsage.Parse(
+            JsonSerializer.SerializeToElement(new { result = text, is_error = failed, num_turns = turns }), now);
+        const string report = """
+            Current week (all models): 28% used · day 2 of 7 · resets Jan 5, 1pm (America/New_York)
+            Current session: 7% used · 1h 8m of 5h · resets Dec 31, 8:10pm (America/New_York)
+            Current week (Sonnet): 92% used
+            """;
+        var both = Report(report);
+        Check(both.Windows.Count == 2 && both.Windows[0].Remaining == 93 && both.Windows[1].Remaining == 72 &&
+            both.FiveHour?.Reset == DateTimeOffset.Parse("2027-01-01T01:10:00Z") &&
+            both.Weekly?.Reset == DateTimeOffset.Parse("2027-01-05T18:00:00Z"),
+            "Claude print report, all-model weekly allowance, time zone and year rollover");
+        Check(Report("Current session: 0% used").Windows.Single().Remaining == 100 &&
+            Report("Current week (all models): 12.5% remaining").Windows.Single() is { Minutes: 10080, Remaining: 12.5 },
+            "session-only and weekly-only Claude usage");
+        foreach (var (message, expected, failed, turns) in new[] {
+            ("Current session: 101% used\nCurrent week (Opus): 20% used", "no supported limits", false, 0),
+            ("429 Too Many Requests", "limiting usage checks", true, 0),
+            ("Not logged in", "new login", true, 0),
+            ("Network error", "connection", true, 0),
+            (report, "no supported limits", false, 1),
+            (report, "no supported limits", true, 0) })
+        {
+            try { Report(message + " PRIVATE", failed, turns); throw new Exception("Invalid response accepted"); }
+            catch (UsageException e) { Check(e.Message.Contains(expected) && !e.Message.Contains("PRIVATE"), expected); }
+        }
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new { meta = new { test = true }, padding = new string('x', 9000), result = report });
+        using var stream = new MemoryStream(payload);
+        var current = ClaudeUsage.ReadAsync(stream, default).GetAwaiter().GetResult();
+        Check(current.FiveHour?.Remaining == 93 && current.Weekly?.Remaining == 72, "split Claude JSON response");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        try { ClaudeUsage.ReadAsync(stream, cancelled.Token).GetAwaiter().GetResult(); throw new Exception("Expected cancellation"); }
+        catch (OperationCanceledException) { Check(true, "cancel Claude response read"); }
+        return current;
     }
 
     static void Preview(string path)

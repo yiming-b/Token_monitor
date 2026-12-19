@@ -1,96 +1,101 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace TokenMonitor;
 
 static class ClaudeUsage
 {
-    // ConPTY sends screen differences, not complete lines. Restore cursor motion
-    // before looking for labels, so unchanged characters in a repaint survive.
-    static string Screen(string raw)
+    const string Missing = "Claude Code didn’t return a usage report. Update Claude Code and refresh.";
+
+    public static async Task<Usage> ReadAsync(Stream output, CancellationToken token)
     {
-        var rows = Enumerable.Range(0, 55).Select(_ => new string(' ', 160).ToCharArray()).ToArray();
-        int x = 0, y = 0;
-        foreach (Match token in Regex.Matches(raw, @"\x1B\] .*? (?:\x07|\x1B\\) | \x1B\[ ([0-?]*) [ -/]* ([@-~]) | [^\x1B]+", RegexOptions.IgnorePatternWhitespace))
+        // Stop at the complete JSON result even when a child keeps stdout open.
+        using var data = new MemoryStream();
+        var buffer = new byte[8192];
+        while (data.Length < 512_000)
         {
-            if (token.Groups[2].Success)
+            int count = await output.ReadAsync(buffer, token);
+            if (count == 0) break;
+            data.Write(buffer, 0, count);
+            if (!buffer.AsSpan(0, count).Contains((byte)'}')) continue;
+            try
             {
-                var args = token.Groups[1].Value.Split(';');
-                int n = int.TryParse(args[0], out var value) ? Math.Max(1, value) : 1;
-                switch (token.Groups[2].Value)
-                {
-                    case "H": case "f":
-                        y = n - 1;
-                        x = args.Length > 1 && int.TryParse(args[1], out var col) ? col - 1 : 0;
-                        break;
-                    case "G": x = n - 1; break;
-                    case "d": y = n - 1; break;
-                    case "A": y -= n; break;
-                    case "B": y += n; break;
-                    case "C": x += n; break;
-                    case "D": x -= n; break;
-                    case "K": Array.Fill(rows[y], ' ', n == 2 ? 0 : x, n == 2 ? 160 : 160 - x); break;
-                    case "X": Array.Fill(rows[y], ' ', x, Math.Min(n, 160 - x)); break;
-                    case "J":
-                        for (int i = n == 2 ? 0 : y; i < rows.Length; i++)
-                        {
-                            int start = n == 2 || i != y ? 0 : x;
-                            Array.Fill(rows[i], ' ', start, 160 - start);
-                        }
-                        break;
-                }
-                x = Math.Clamp(x, 0, 159);
-                y = Math.Clamp(y, 0, 54);
+                using var doc = JsonDocument.Parse(data.GetBuffer().AsMemory(0, (int)data.Length));
+                return Parse(doc.RootElement, DateTimeOffset.UtcNow);
             }
-            else if (!token.Value.StartsWith('\x1B'))
-            {
-                foreach (char c in token.Value)
-                {
-                    if (c == '\r') x = 0;
-                    else if (c == '\n') y = Math.Min(54, y + 1);
-                    else if (c == '\b') x = Math.Max(0, x - 1);
-                    else if (c >= ' ') { rows[y][x] = c; x = Math.Min(159, x + 1); }
-                }
-            }
+            catch (JsonException) { /* A nested object may end before the response. */ }
         }
-        return string.Join('\n', rows.Select(row => new string(row).Trim()));
+        throw new UsageException(Missing);
     }
 
-    public static Usage? Parse(string raw)
+    internal static Usage Parse(JsonElement response, DateTimeOffset now)
     {
-        var screen = Regex.Replace(Screen(raw), @"\s+", "").ToLowerInvariant();
-        var session = screen.IndexOf("currentsession", StringComparison.Ordinal);
-        var week = screen.IndexOf("currentweek(allmodels)", StringComparison.Ordinal);
-        if (session < 0 || week <= session) return null;
-        var now = DateTimeOffset.Now;
-        var five = Window(screen[session..week], 300, now);
-        var weekly = Window(screen[week..], 10080, now);
-        return five == null || weekly == null ? null : new Usage([five, weekly], now);
+        if (response.ValueKind != JsonValueKind.Object ||
+            !response.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.String)
+            throw new UsageException(Missing);
+        string text = result.GetString()!;
+        if ((response.TryGetProperty("is_error", out var error) && error.ValueKind != JsonValueKind.False) ||
+            (response.TryGetProperty("num_turns", out var turns) &&
+             (turns.ValueKind != JsonValueKind.Number || !turns.TryGetInt32(out int n) || n != 0)))
+            throw Failure(text);
+
+        // Ignore separate model allowances and extra credits. Some plans only
+        // report one window, and the week can appear before the session.
+        var windows = new SortedDictionary<int, Quota>();
+        foreach (var line in text.Split('\n'))
+        {
+            var match = Regex.Match(line.Trim(),
+                @"^Current\s+(session|week(?:\s*\(all models\))?)\s*:?\s*(\d{1,3}(?:\.\d+)?)%\s*(used|remaining|left)\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!match.Success || !double.TryParse(match.Groups[2].Value, NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out double value) || value > 100) continue;
+            int minutes = match.Groups[1].Value.Equals("session", StringComparison.OrdinalIgnoreCase) ? 300 : 10080;
+            bool used = match.Groups[3].Value.Equals("used", StringComparison.OrdinalIgnoreCase);
+            windows[minutes] = new(minutes, used ? 100 - value : value, Reset(line, now, minutes));
+        }
+        if (windows.Count == 0) throw Failure(text);
+        return new(windows.Values.ToArray(), now);
     }
 
-    static Quota? Window(string section, int minutes, DateTimeOffset now)
+    static DateTimeOffset? Reset(string line, DateTimeOffset now, int minutes)
     {
-        var match = Regex.Match(section, @"^current(?:session|week\(allmodels\))[^0-9%]{0,180}(\d{1,3}(?:\.\d+)?)%used");
-        if (!match.Success || !double.TryParse(match.Groups[1].Value, NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out double used) || used > 100) return null;
-        var text = section[match.Length..];
-        var reset = Regex.Match(text, @"^resets(?:([a-z]{3})(\d{1,2}),)?(\d{1,2})(?::(\d{2}))?(am|pm)");
-        DateTimeOffset? deadline = null;
-        if (reset.Success)
+        var reset = Regex.Match(line,
+            @"\bresets\s+(?:([a-z]{3}\s+\d{1,2}),?\s+)?(\d{1,2}(?::\d{2})?)\s*(am|pm)\b(?:\s*\(([^)]+)\))?",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!reset.Success) return null;
+        var g = reset.Groups;
+        var zone = TimeZoneInfo.Local;
+        if (g[4].Success && TimeZoneInfo.TryFindSystemTimeZoneById(g[4].Value, out var reported)) zone = reported;
+        var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        if (!TimeOnly.TryParseExact(g[2].Value + g[3].Value, ["htt", "h:mmtt"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) return null;
+        // Match only dates in the allowance window, including Dec → Jan.
+        for (int day = 0; day <= minutes / 1440 + 1; day++)
         {
-            var g = reset.Groups;
-            var date = now.Date;
-            if (g[1].Success)
-            {
-                string day = $"{g[1].Value} {g[2].Value} {now.Year}";
-                if (!DateTime.TryParseExact(day, "MMM d yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
-                    return new(minutes, 100 - used, null);
-            }
-            var time = date.AddHours(int.Parse(g[3].Value) % 12 + (g[5].Value == "pm" ? 12 : 0))
-                .AddMinutes(g[4].Success ? int.Parse(g[4].Value) : 0);
-            if (time < now.LocalDateTime) time = g[1].Success ? time.AddYears(1) : time.AddDays(1);
-            if (time - now.LocalDateTime <= TimeSpan.FromMinutes(minutes + 60)) deadline = time;
+            var date = local.Date.AddDays(day);
+            if (g[1].Success && !date.ToString("MMM d", CultureInfo.InvariantCulture)
+                    .Equals(g[1].Value, StringComparison.OrdinalIgnoreCase)) continue;
+            var candidate = date.Add(time.ToTimeSpan());
+            if (zone.IsInvalidTime(candidate)) continue;
+            var deadline = new DateTimeOffset(candidate, zone.GetUtcOffset(candidate));
+            if (deadline > now && deadline - now <= TimeSpan.FromMinutes(minutes + 60)) return deadline;
         }
-        return new(minutes, 100 - used, deadline);
+        return null;
+    }
+
+    // Never expose raw CLI output in the card or logs.
+    static UsageException Failure(string text)
+    {
+        bool Has(params string[] phrases) => phrases.Any(p => text.Contains(p, StringComparison.OrdinalIgnoreCase));
+        if (Has("429", "too many requests", "rate limit", "rate-limit"))
+            return new("Claude is limiting usage checks. Wait a few minutes before refreshing.");
+        if (Has("not logged in", "please log in", "please run /login", "invalid authentication", "401 unauthorized"))
+            return new("Claude Code needs a new login. Sign in to Claude Code for this profile.");
+        if (Has("unable to connect", "network error", "timed out", "failed to fetch", "connection error", "econn"))
+            return new("Claude couldn’t reach the usage service. Check your connection and refresh.");
+        if (Has("subscription") && Has("only available", "requires a"))
+            return new("Claude didn’t report plan limits. Check your subscription at claude.ai/settings/usage.");
+        return new("Claude returned no supported limits. Update Claude Code or check claude.ai/settings/usage.");
     }
 }

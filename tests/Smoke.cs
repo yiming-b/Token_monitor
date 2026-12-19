@@ -246,12 +246,14 @@ static class Smoke
         try
         {
             Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", local);
+            File.WriteAllText(Path.Combine(local, "settings.json"), """{"statusLine":{"command":"custom"}}""");
             WithDialog(window, "Add account", dialog =>
             {
                 Choose(dialog, fake);
                 Click(dialog, "Use existing login");
             });
-            if (!ClaudeStatus.Connected(local) || fake.Used != null || settings.Accounts.Count != 3)
+            if (ClaudeStatus.Connected(local) || fake.Used != null || settings.Accounts.Count != 3 ||
+                !File.ReadAllText(Path.Combine(local, "settings.json")).Contains("custom"))
                 throw new Exception("Did not reuse existing login");
             Wait(() => HasText(window, "ClaudeCode_1"));
             bool LauncherVisible(Window owner) => Find<Button>(owner).Any(b => b.IsVisible &&
@@ -284,7 +286,7 @@ static class Smoke
             });
             var added = settings.Accounts.Last();
             if (added.Name != "ClaudeCode_2" || added.Location != fake.Used ||
-                Path.GetDirectoryName(added.Location) != profiles || !ClaudeStatus.Connected(added.Location) ||
+                Path.GetDirectoryName(added.Location) != profiles || File.Exists(Path.Combine(added.Location, "settings.json")) ||
                 initial != File.ReadAllText(Path.Combine(local, "settings.json")))
                 throw new Exception("Second account setup interfered with the original");
             Console.WriteLine("PASS Claude reuse, duplicate prevention, cancelled sign-in and simulated second login");

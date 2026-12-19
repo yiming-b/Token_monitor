@@ -62,8 +62,8 @@ On macOS, some ChatGPT and Claude desktop releases include the required tools. O
 
 Sign in to GitHub with access to this private repository and open [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit an older copy before installing. The release includes SHA-256 checksums.
 
-- **Windows** — Run the [Windows x64 MSI](https://github.com/yiming-b/Token_monitor/releases/download/v0.9.0/TokenMonitor-0.9.0-windows-x64.msi). It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
-- **Mac** — Run the universal PKG and open **Token Monitor** from Applications. The app is ad-hoc signed. The installer is unsigned and the app is not Apple-notarized, so macOS may block installation or launch. Follow your device's software policy. If necessary, build from source below.
+- **Windows** — Run the [Windows x64 MSI](https://github.com/yiming-b/Token_monitor/releases/download/v0.9.4/TokenMonitor-0.9.4-windows-x64.msi). It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
+- **Mac** — Run the [universal PKG](https://github.com/yiming-b/Token_monitor/releases/download/v0.9.3/TokenMonitor-0.9.3-macos-universal.pkg) and open **Token Monitor** from Applications. The app is ad-hoc signed. The installer is unsigned and the app is not Apple-notarized, so macOS may block installation or launch. Follow your device's software policy. If necessary, build from source below.
 
 Profiles and preferences stay local to each computer.
 
@@ -133,21 +133,21 @@ If a check times out, check your network and refresh. If Claude rate-limits the 
 
 #### Windows usage checks
 
-The Windows app runs the command in a hidden terminal. Choose **Pencil → Open Claude Code** and run `/usage` if the live check fails.
+From 0.9.4, Windows uses the same background [print mode](https://code.claude.com/docs/en/cli-reference) as Mac. It reads each limit separately without waiting for an interactive terminal. Upgrading preserves existing cards and Claude settings. Quit the old version, install the MSI, reopen Token Monitor and press **F5**.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
-3. Click **Refresh**. If Claude needs interactive setup, open Claude Code for the matching account, complete setup, and refresh again.
+3. Usage checks start automatically. To check again, click **Refresh**. If a check fails, follow the message on the card. For a comparison, choose **Pencil → Open Claude Code** and run `/usage` in the matching profile.
 
 **If you see API Usage Billing**, close that session and launch a fresh one from the card. A custom API gateway can take priority over a browser login. Token Monitor checks for a Claude subscription login and uses [session-specific settings](https://code.claude.com/docs/en/settings) for its Claude commands. These select Anthropic’s first-party endpoint and clear gateway credentials, custom headers and model overrides in the child process. Managed settings still apply. Your normal terminal and global gateway configuration stay unchanged.
 
 ![Claude Code connection options](docs/claude.png)
 
-Connecting enables a usage line in Claude Code. Token Monitor backs up existing settings and leaves custom status lines alone. To disable it, select **Pencil → Turn off usage reporting**. This takes effect immediately.
+Adding a card leaves Claude settings alone. If you also want a usage line inside Claude Code, select **Pencil → Add status line**. Token Monitor backs up existing settings and leaves custom status lines alone. **Pencil → Remove status line** removes Token Monitor’s line while keeping background refresh active.
 
 Browser sign-in uses a separate Claude Code profile under `%LOCALAPPDATA%\TokenMonitor\Profiles`. Your usual Claude Code login stays in place. Keep profiles private. Removing a card leaves its login on disk. **Open Claude Code** starts in a dedicated workspace under `%LOCALAPPDATA%\TokenMonitor\Workspace`. To reuse a separate profile you already manage, expand **Photo and advanced options** and select its folder.
 
-The integration uses [Claude Code status-line rate limits](https://code.claude.com/docs/en/statusline) and Git Bash on Windows. The command prints a compact usage summary in Claude Code and saves only window percentages and reset times to `token-monitor.json` in the profile. If your login does not provide `rate_limits`, no new snapshot is available.
+The optional integration uses [Claude Code status-line rate limits](https://code.claude.com/docs/en/statusline) and Git Bash on Windows. The command prints a compact usage summary in Claude Code and saves only window percentages and reset times to `token-monitor.json` in the profile. If your login does not provide `rate_limits`, no new snapshot is available.
 
 To retain your current custom status line, have its script pass a copy of its original JSON input to the installed helper. In Git Bash, with the input already stored in `payload`:
 
@@ -192,12 +192,13 @@ Windows development requires the [.NET 10 SDK](https://dotnet.microsoft.com/down
 ```powershell
 dotnet run --project src
 dotnet run --project tests -- --ui --preview
+dotnet run --project tests -- --claude-live
 dotnet run --project tests -- --live
 dotnet tool install --global wix --version 4.0.6
 .\tools\Package-Windows.ps1
 ```
 
-Packages are written to `out`. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
+Packages are written to `out`. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. Use `--claude-live` for two read-only usage checks with the first saved Claude card or the default login when there is no saved card. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
 
 Windows settings, including custom names and tiers, account order, profile paths, thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. Detected email addresses and subscription tiers stay in memory. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and uninstall Token Monitor from Windows Settings. Profiles and settings are preserved.
 

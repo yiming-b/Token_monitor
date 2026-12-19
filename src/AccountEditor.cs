@@ -208,7 +208,7 @@ sealed partial class Editor
                     actions.Children.Add(signIn);
                     body.Children.Add(actions);
                     var info = Hint(claude
-                        ? "Connecting adds a usage line in Claude Code. Open it from your card and run /usage to see your subscription limits."
+                        ? "Token Monitor checks your subscription limits automatically. Browser sign-in keeps other logins separate."
                         : "Browser sign-in keeps your current Codex login separate.");
                     body.Children.Add(info);
                     void DefaultAvailable(bool available, string message)
@@ -265,9 +265,9 @@ sealed partial class Editor
                         void UpdateReporting()
                         {
                             reporting.Text = enabled
-                                ? "Usage reporting is on. Open Claude Code and enter /usage to update the reading."
-                                : "Enable reporting to add a usage line in Claude Code.";
-                            toggle.Content = enabled ? "Turn off usage reporting" : "Enable usage reporting";
+                                ? "Claude Code shows a usage line. Turning it off keeps background checks active."
+                                : "Background checks work without a status line. You can also show usage inside Claude Code.";
+                            toggle.Content = enabled ? "Remove status line" : "Add status line";
                         }
                         UpdateReporting();
                         toggle.Click += (_, _) =>
@@ -304,7 +304,7 @@ sealed partial class Editor
             Finish(original == null ? null : () =>
             {
                 var extra = claude && ClaudeStatus.Connected(original.Location)
-                    ? "\nTo stop reporting, turn off usage reporting before removing the card." : "";
+                    ? "\nTo remove the optional Claude status line, choose Remove status line before removing the card." : "";
                 if (MessageBox.Show(this, $"Remove {Display(original)} from the list?{extra}",
                     "Remove account", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 { Result = null; DialogResult = true; }
@@ -358,9 +358,6 @@ sealed partial class Editor
                             else if (!await Claude.SignedIn(folder, token) && !File.Exists(ClaudeStatus.Snapshot(account.Location)))
                                 throw new UsageException("No Claude subscription login found. Choose Sign in with Claude.");
                             token.ThrowIfCancellationRequested();
-                            if (!ClaudeStatus.Connected(account.Location) &&
-                                !(requirePath && File.Exists(ClaudeStatus.Snapshot(account.Location))))
-                                ClaudeStatus.Configure(account.Location, true);
                         }
                         else if (browser) await CodexReader.SignIn(folder, token);
                         else
