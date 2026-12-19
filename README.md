@@ -16,26 +16,74 @@ Token Monitor starts quietly. Click the icon in the **Windows notification area*
 
 *Windows previews use simulated readings.*
 
-## Install
+## Prerequisites
+
+Token Monitor needs a **command-line tool (CLI)** for each live account you add. The browser handles sign-in. The CLI supplies the usage readings. The Token Monitor installer includes neither the provider tools nor any accounts. Install only the tools for the providers you use.
+
+| Account | Required tool | What the card measures |
+| --- | --- | --- |
+| ChatGPT | Codex CLI (`codex`) and a ChatGPT login with Codex access | Codex allowances reported for that login. Other ChatGPT model limits are separate. |
+| Claude | Claude Code CLI (`claude`) and a Claude subscription with Code access | Claude Code session and weekly usage, when reported. |
+| Gemini or another provider | A local usage JSON file from your own tool | The windows in the file |
+
+On macOS, some ChatGPT and Claude desktop releases include the required tools. Other versions install only the chat app or download tools later. Token Monitor 0.9.2 checks the usual command-line locations first, then supported desktop app folders. A desktop app opening successfully does not guarantee its CLI is available.
+
+### Set up ChatGPT and Codex on Mac
+
+1. To install the optional desktop app, [download ChatGPT for Mac](https://chatgpt.com/download/), open the downloaded installer, move ChatGPT to Applications if prompted, and launch it. If you already installed it, keep it.
+2. In Token Monitor, choose **Add → ChatGPT · Codex**. If **Sign in with ChatGPT** appears, skip the remaining installation steps.
+3. If the tool is missing, open **Terminal** from Spotlight and run the [official Codex CLI installer](https://learn.chatgpt.com/docs/codex/cli).
+
+   ```sh
+   curl -fsSL https://chatgpt.com/codex/install.sh | sh
+   ```
+
+4. Open a new Terminal window, run `codex --version` and check for a version number. In Token Monitor click **Check again**, then **Sign in with ChatGPT**.
+
+### Set up Claude Code on Mac
+
+1. If you want Claude Desktop, [download Claude for Mac](https://claude.com/download), open the installer, move Claude to Applications if prompted, launch it and open the **Code** tab. Wait for any setup to finish. You can also install Claude Code directly in Terminal without the desktop app.
+2. Choose **Add → Claude Code** in Token Monitor. If **Sign in with Claude** appears, the required CLI was found.
+3. If the tool is missing, open **Terminal** and run the [official Claude Code installer](https://code.claude.com/docs/en/quickstart).
+
+   ```sh
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+4. When installation finishes, open a new Terminal window and run `claude --version`. Return to Token Monitor, click **Check again**, then **Sign in with Claude**.
+
+### If the Mac app still cannot find a tool
+
+- Click **Check again** after installation. No restart is required. The installer commands are also available to copy from the account editor. Token Monitor never runs them automatically.
+- In a new Terminal, run `command -v codex` or `command -v claude`. If there is no result, follow the provider’s installer instructions above. A tool bundled only inside a desktop app may work in Token Monitor without being on Terminal’s search path.
+- Finder can use a different search path from Terminal. Token Monitor also checks `~/.local/bin`, Homebrew, common npm and nvm folders, ChatGPT and Codex under Applications or ~/Applications, and the versioned Claude Code folders under `~/Library/Application Support/Claude/claude-code`. If a custom shell alias is the only way to run the tool, use the standalone installer.
+
+## Install Token Monitor
 
 Sign in to GitHub with access to this private repository and open [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit an older copy before installing. The release includes SHA-256 checksums.
 
-- **Windows** — Run the x64 MSI. It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
+- **Windows** — Run the [Windows x64 MSI](https://github.com/yiming-b/Token_monitor/releases/download/v0.9.0/TokenMonitor-0.9.0-windows-x64.msi). It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
 - **Mac** — Run the universal PKG and open **Token Monitor** from Applications. The app is ad-hoc signed. The installer is unsigned and the app is not Apple-notarized, so macOS may block installation or launch. Follow your device's software policy. If necessary, build from source below.
 
-Install the corresponding Codex or Claude Code CLI on each computer for live tracking. The installers contain no API keys, accounts or provider CLIs. Profiles and preferences stay local to each computer. Gemini and other providers use the JSON format below.
+Profiles and preferences stay local to each computer.
 
 ## Mac quick start
 
 ![Mac compact preview with simulated readings](docs/mac-Light.png)
 
-- Choose **+ Add** and a provider. **Use this Mac’s login** reuses a signed-in profile. Choose **New login** to keep another login separate.
-- For ChatGPT, click **Sign in with ChatGPT**. Token Monitor opens the link from the [Codex app server](https://learn.chatgpt.com/docs/app-server) in your default browser. If it doesn't appear, click **Open browser again** or **Copy link** and paste it into your browser. Keep this temporary link private. Return to the editor after signing in and save the card.
-- For Claude, finish the Terminal and browser steps, click **Check login**, then save the card. Available cached readings appear while a fresh check runs. If the new reading is unavailable, open Claude Code from Edit, complete any interactive setup and refresh again. **Connect tracking** adds optional status-line updates, backs up existing settings and leaves custom status lines intact.
+- A fresh installation starts empty. Choose **Add**, select **ChatGPT · Codex** or **Claude Code**, and click the provider’s sign-in button. If the button is missing, follow the installation steps above.
+- Finish sign-in in your browser and return to Token Monitor. If needed, choose **Open browser again** or **Copy link** when available. Keep the temporary link private. After verification, click **Add account** to start usage checks. Each new account has its own profile. Repeat to add another login.
+- If Claude asks you to review its workspace, use **Edit → Review workspace** and read Claude’s prompt. This one-time Terminal step is separate from browser sign-in. Refresh after completing it.
 - Drag the title or the three-dot grip in narrow compact layouts to move the panel. Your position is remembered. Right-click the menu bar icon and choose **Reset panel position** to return it below the icon.
 - Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the palette to choose a theme and the pin to keep the window on top.
 - Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
-- Settings and new profiles live in `~/Library/Application Support/TokenMonitor`. Existing CLI profiles remain in their original locations. Before uninstalling, choose **Disconnect tracking** in each connected Claude card. Quit and remove the app from Applications. Removing a card or uninstalling leaves login data intact.
+- Settings and new profiles live in `~/Library/Application Support/TokenMonitor`. Existing CLI profiles remain in their original locations. Quit and remove the app from Applications to uninstall. Removing a card or uninstalling leaves login data intact.
+
+### Upgrading from an earlier Mac version
+
+Existing cards are preserved. If an old starter ChatGPT card was already saved, open its pencil and choose **Remove**. This removes the card without signing you out.
+
+Older versions offered **Connect tracking** to add an optional usage line inside Claude Code, **Open Claude Code** to launch a Terminal session, and **Disconnect tracking** to remove that line. You no longer need these steps. Token Monitor checks usage automatically. If an old status line is still configured, **Edit → Previous Claude status line → Remove status line** removes Token Monitor’s line and leaves the account active. Do this before uninstalling if you enabled the old integration.
 
 ## Windows quick start
 
