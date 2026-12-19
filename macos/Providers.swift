@@ -51,6 +51,7 @@ struct Command {
         if !account.path.isEmpty { env[source.key] = account.path }
         if source == .claude {
             env.removeValue(forKey: "CLAUDE_CODE_OAUTH_TOKEN")
+            env["DISABLE_AUTOUPDATER"] = "1"
             var session = ["ANTHROPIC_BASE_URL": "https://api.anthropic.com"]
             for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_MODEL",
                         "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
@@ -160,18 +161,6 @@ struct Command {
         return try identity()
     }
 
-    func reviewWorkspace(_ account: Account) throws {
-        let script = storage.appendingPathComponent("Claude-\(account.id)-open.command")
-        var args = ["/usr/bin/env", "-u", "CLAUDE_CONFIG_DIR", "-u", "CLAUDE_CODE_OAUTH_TOKEN",
-                    "-u", "ANTHROPIC_AUTH_TOKEN", "-u", "ANTHROPIC_API_KEY", "PATH=" + environment["PATH"]!]
-        if let path = environment["CLAUDE_CONFIG_DIR"] { args.append("CLAUDE_CONFIG_DIR=" + path) }
-        args += [url.path] + options
-        try fm.createDirectory(at: workspace, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let text = "#!/bin/sh\ncd " + quote(workspace.path) + " || exit 1\nexec " + args.map(quote).joined(separator: " ") + "\n"
-        try text.write(to: script, atomically: true, encoding: .utf8)
-        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        guard NSWorkspace.shared.open(script) else { throw Problem("Unable to open Terminal.") }
-    }
 }
 
 // Requests are ordered on a private serial queue per account. Keep one stdio connection
@@ -272,7 +261,7 @@ final class Provider: @unchecked Sendable {
     private var lastLive: Reading?
     private var nextCheck = Date.distantPast
     private var lastAttempt = Date.distantPast
-    private var unavailable = false
+    private var usageError: String?
     init(verified: Object? = nil) {
         if let verified {
             identity = verified
@@ -305,15 +294,13 @@ final class Provider: @unchecked Sendable {
         var reading = Reading()
         if account.source == .claude && (force || Date() >= nextCheck) {
             lastAttempt = Date()
-            unavailable = true
             if identityError == nil {
                 do {
-                    if let result = try ClaudeUsage.read(Command(account)) {
-                        lastLive = result
-                        unavailable = false
-                    }
-                } catch { identityError = error.localizedDescription }
+                    lastLive = try ClaudeUsage.read(Command(account))
+                    usageError = nil
+                } catch { usageError = error.localizedDescription }
             }
+            let unavailable = identityError != nil || usageError != nil
             nextCheck = Date().addingTimeInterval(unavailable ? 60 : 300)
             if !unavailable, let reset = lastLive?.windows.compactMap(\.reset).min() {
                 nextCheck = min(nextCheck, reset.addingTimeInterval(1))
@@ -330,8 +317,8 @@ final class Provider: @unchecked Sendable {
         if account.source == .claude {
             reading.email = identity["email"] as? String ?? ""
             reading.tier = identity["subscriptionType"] as? String ?? ""
-            if unavailable && (reading.date ?? .distantPast) < lastAttempt {
-                reading.error = "Couldn’t get a fresh reading. Refresh or check your sign-in in Edit."
+            if let usageError, (reading.date ?? .distantPast) < lastAttempt {
+                reading.error = usageError
             }
             if let identityError { reading.error = identityError }
         }

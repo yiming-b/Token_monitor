@@ -72,9 +72,6 @@ struct Launcher {
 }
 
 func testProviders() throws {
-    let screen = "Current session\n ▉▉▉ 23% used\nCurrent week (all models) 4% used\nResets 10pm"
-    precondition(ClaudeUsage.parse(screen)?.windows.map(\.remaining) == [77,96])
-    precondition(ClaudeUsage.parse("Loading usage data…") == nil)
     let local = try Reading.parse(["five_hour": ["used_percentage": 12], "seven_day": ["used_percentage": 90]])
     precondition(local.windows.map(\.remaining) == [88, 10])
     let free = try Reading.parse(["rateLimitsByLimitId": ["codex": ["planType": "free",
@@ -143,24 +140,7 @@ func testProviders() throws {
         fatalError("Expected cancellation")
     } catch is CancellationError {}
     print("PASS cancelled sign-in and invalid browser link rejection")
-    let claude = dir.appendingPathComponent("mock-claude")
-    let streaming = #"""
-    #!/bin/sh
-    printf '\033[1mCurrent session\033[0m\n 25%% used\nCurrent week (all models)\n 9%% used\n'
-    while true; do printf '\033[1G.'; sleep 0.05; done
-    """#
-    try streaming.write(to: claude, atomically: true, encoding: .utf8)
-    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: claude.path)
-    let start = Channel.now
-    let result = try ClaudeUsage.read(Command(executable: claude), timeout: 4)
-    precondition(result?.windows.map(\.remaining) == [75,91] && Channel.now - start < 2)
-    let silent = dir.appendingPathComponent("silent")
-    try "#!/bin/sh\nexec sleep 12\n".write(to: silent, atomically: true, encoding: .utf8)
-    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: silent.path)
-    let began = Channel.now
-    let empty = try ClaudeUsage.read(Command(executable: silent), timeout: 0.4)
-    precondition(empty == nil && Channel.now - began < 2)
-    print("PASS live terminal redraw and silent process timeout")
+    try testClaudeUsage(dir)
     let account = Account(source: .claude, path: dir.path)
     let settings = dir.appendingPathComponent("settings.json")
     try Data(#"{"theme":"dark"}"#.utf8).write(to: settings)

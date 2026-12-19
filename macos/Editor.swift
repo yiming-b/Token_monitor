@@ -164,9 +164,9 @@ struct Editor: View {
                         Label("Sign in with \(account.source == .codex ? "ChatGPT" : "Claude")", systemImage: "safari")
                     }.buttonStyle(.borderedProminent)
                 }
-                if !isNew && account.source == .claude && model.readings[account.id]?.error?.contains("workspace review") == true {
-                    Text("Claude needs you to review its workspace once in Terminal before it can report usage.").font(.callout)
-                    Button("Review workspace…") { attempt { try Command(account).reviewWorkspace(account) } }
+                if !isNew && account.source == .claude && !working && !signedIn, let issue = model.readings[account.id]?.error {
+                    Text(issue).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Link("View usage on Claude", destination: URL(string: "https://claude.ai/settings/usage")!)
                 }
         }
         if legacyStatus {
