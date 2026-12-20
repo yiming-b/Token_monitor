@@ -27,6 +27,7 @@ struct Launcher {
 @MainActor func testViews() throws {
     _ = NSApplication.shared
     let model = Monitor(preview: true)
+    model.bannerVisible = true
     precondition(model.prefs.accounts.isEmpty)
     _ = try render(Dashboard(model: model), "empty")
     let accounts = [Account(), Account(source: .claude), Account()]
@@ -63,8 +64,9 @@ struct Launcher {
     _ = try render(Editor(model: model, original: accounts[1]).frame(width: 440, height: 520), "claude-editor")
     model.prefs.compact = true
     model.prefs.accounts = [accounts[1]]
-    model.feedback = true
     _ = try render(Dashboard(model: model), "tiny")
+    model.bannerVisible = false
+    _ = try render(Dashboard(model: model), "idle")
     model.prefs.accounts = accounts
     precondition(model.reorder(accounts[0].id.uuidString, over: accounts[2].id))
     precondition(model.prefs.accounts.last == accounts[0])
@@ -72,6 +74,7 @@ struct Launcher {
 }
 
 func testProviders() throws {
+    try testMacUpdates()
     let local = try Reading.parse(["five_hour": ["used_percentage": 12], "seven_day": ["used_percentage": 90]])
     precondition(local.windows.map(\.remaining) == [88, 10])
     let free = try Reading.parse(["rateLimitsByLimitId": ["codex": ["planType": "free",

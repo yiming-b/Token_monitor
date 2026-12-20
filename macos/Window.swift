@@ -39,45 +39,57 @@ struct Dashboard: View {
         let n = (count + columns - 1) / columns
         return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
     }
+    @State private var checking = false
+
+    private func settings() {
+        let seconds = model.prefs.seconds
+        manual = seconds == 0
+        interval = String(manual ? 60 : seconds)
+        showRate = true
+    }
+
     var banner: some View {
-        HStack(spacing: tiny ? 4 : 11) {
-            HStack(spacing: 8) {
-                if !narrow {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 25, height: 25)
-                    Text("Token Monitor").font(.system(size: 14, weight: .semibold))
-                } else {
-                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.78))
-                }
-                if !tiny { Spacer(minLength: 0) }
-            }
-            .frame(minWidth: 18, maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(DragSurface()).help("Drag to move Token Monitor")
-            Button { model.editing = Account() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "plus")
-                    if !tiny { Text("Add") }
-                }.font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, tiny ? 6 : 9).padding(.vertical, 4).background(Color.mint, in: RoundedRectangle(cornerRadius: 6))
-                    .foregroundColor(theme[0])
-            }.help("Add account").accessibilityLabel("Add account")
-            Button { model.prefs.compact.toggle() } label: {
-                Image(systemName: compact ? "list.bullet" : "square.grid.2x2")
-            }.help(compact ? "Detailed view" : "Compact view")
+        HStack(spacing: tiny ? 5 : 10) {
             Menu {
-                Picker("Theme", selection: $model.prefs.theme) {
-                    ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.inline)
-            } label: { Image(systemName: "paintpalette") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Window theme")
-                .environment(\.colorScheme, .dark)
+                Button("Add account…") { model.editing = Account() }
+                Menu("Theme") {
+                    Picker("Theme", selection: $model.prefs.theme) {
+                        ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.inline)
+                }
+                Button("Settings…") { settings() }
+                Divider()
+                Button(checking ? "Checking for updates…" : "Check for updates…") {
+                    checking = true
+                    Task { await MacRelease.present(); checking = false }
+                }.disabled(checking)
+                Button("Send feedback…") { MacRelease.open(MacRelease.feedback) }
+                Divider()
+                Button("Quit Token Monitor") { NSApp.terminate(nil) }
+            } label: {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Token Monitor menu").accessibilityLabel("Token Monitor menu")
+            HStack(spacing: 0) {
+                if !narrow {
+                    Text("Token Monitor").font(.system(size: 14, weight: .semibold))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minWidth: 12, maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(DragSurface()).help("Drag to move Token Monitor")
+            Button { model.prefs.compact.toggle() } label: {
+                Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
+            }.help(compact ? "Detailed view" : "Compact view")
             Button { model.prefs.pinned.toggle() } label: {
-                Image(systemName: model.prefs.pinned ? "pin.fill" : "pin")
+                Image(systemName: model.prefs.pinned ? "pin.fill" : "pin").frame(width: 22, height: 24)
             }.help(model.prefs.pinned ? "Unpin" : "Keep on top")
-            Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark") }
+            Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark").frame(width: 22, height: 24) }
                 .help("Hide panel")
         }
         .buttonStyle(.plain).foregroundColor(.white).font(.system(size: tiny ? 12 : 14))
-        .padding(.horizontal, tiny ? 6 : 15)
+        .padding(.horizontal, tiny ? 6 : 12)
         .frame(height: compact ? 34 : 48).background(theme[0])
     }
     var rateEditor: some View {
@@ -112,11 +124,7 @@ struct Dashboard: View {
             Spacer()
             Button { model.refresh(force: true) } label: { Image(systemName: "arrow.clockwise") }
                 .help("Refresh now").keyboardShortcut("r").disabled(model.busy.count == model.prefs.accounts.count)
-            Button {
-                manual = seconds == 0
-                interval = String(manual ? 60 : seconds)
-                showRate = true
-            } label: {
+            Button(action: settings) {
                 HStack(spacing: 5) {
                     Image(systemName: "clock")
                     if !tiny { Text(seconds == 0 ? "Manual" : "Auto · " + (seconds % 60 == 0 ? "\(seconds/60)m" : "\(seconds)s")) }
@@ -126,7 +134,7 @@ struct Dashboard: View {
     }
     var body: some View {
         VStack(spacing: 0) {
-            banner
+            if model.bannerVisible { banner }
             if model.prefs.accounts.isEmpty {
                 VStack(spacing: 10) {
                     if !tiny { Text("Add your first account to see your usage.").font(.callout).foregroundStyle(.secondary) }
@@ -141,14 +149,6 @@ struct Dashboard: View {
             }
             if let warning = model.warning { Text(warning).font(.caption).foregroundColor(.orange).padding(.horizontal) }
             footer
-            if model.feedback {
-                VStack(spacing: 2) {
-                    Text("If you have any suggestion or advice, please email")
-                    Text(verbatim: "yiming.bian1217@gmail.com").lineLimit(1).minimumScaleFactor(0.75)
-                }
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .padding(.horizontal, 8).padding(.bottom, 10)
-            }
         }
         .frame(width: compact ? CGFloat(columns * 122 + 22) : 388).fixedSize(horizontal: true, vertical: true)
         .background(theme[1]).clipShape(RoundedRectangle(cornerRadius: 13))

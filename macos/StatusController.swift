@@ -2,6 +2,13 @@ import SwiftUI
 import Combine
 
 private final class UsagePanel: NSPanel {
+    var hover: ((Bool) -> Void)?
+    override func mouseEntered(with event: NSEvent) { hover?(true) }
+    override func mouseExited(with event: NSEvent) { hover?(false) }
+    override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        hover?(false)
+    }
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { orderOut(sender) }
 }
@@ -14,7 +21,8 @@ private final class UsagePanel: NSPanel {
     private var editor: NSWindow?
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
-    private var reminder: Task<Void, Never>?
+    private var hideBanner: Task<Void, Never>?
+    private var menusOpen = 0
     private var preferredCorner: NSPoint?
     private let positionKey = "TokenMonitor.panelTopLeft"
     private var positioning = false
@@ -51,6 +59,19 @@ private final class UsagePanel: NSPanel {
         panel.isMovable = true
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         panel.contentView = host
+        if !testing {
+            host.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
+                                               owner: panel, userInfo: nil))
+            panel.hover = { [weak self] inside in self?.pointer(inside) }
+            NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
+                .sink { [weak self] _ in self?.menusOpen += 1 }.store(in: &subscriptions)
+            NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)
+                .sink { [weak self] _ in
+                    guard let self else { return }
+                    self.menusOpen = max(0, self.menusOpen - 1)
+                    if !self.panel.frame.contains(NSEvent.mouseLocation) { self.pointer(false) }
+                }.store(in: &subscriptions)
+        }
         if !testing, let point = UserDefaults.standard.string(forKey: positionKey) {
             preferredCorner = NSPointFromString(point)
         }
@@ -62,7 +83,7 @@ private final class UsagePanel: NSPanel {
                 self.rememberPosition()
             }.store(in: &subscriptions)
         // Measure after SwiftUI has applied the new card heights to the host.
-        model.$feedback.combineLatest(model.$listHeight, model.$warning, model.$maxListHeight)
+        model.$bannerVisible.combineLatest(model.$listHeight, model.$warning, model.$maxListHeight)
             .map { _ in () }.merge(with: model.$prefs.map { _ in () }, model.$readings.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
             .sink { [weak self] _ in
@@ -103,7 +124,7 @@ private final class UsagePanel: NSPanel {
 
     @objc private func refresh() { model.refresh(force: true) }
     private func rememberPosition() {
-        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY + (model.bannerVisible ? 0 : (model.prefs.compact ? 34 : 48)))
         preferredCorner = corner
         if !testing { UserDefaults.standard.set(NSStringFromPoint(corner), forKey: positionKey) }
     }
@@ -116,16 +137,22 @@ private final class UsagePanel: NSPanel {
     @objc private func show() {
         NSApp.activate(ignoringOtherApps: true)
         if let editor { editor.makeKeyAndOrderFront(nil); return }
-        if !testing {
-            reminder?.cancel()
-            model.feedback = true
-            reminder = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 12_000_000_000)
-                if !Task.isCancelled { self?.model.feedback = false }
-            }
-        }
         layout()
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func pointer(_ inside: Bool) {
+        hideBanner?.cancel()
+        if inside {
+            if !model.bannerVisible { model.bannerVisible = true }
+        } else {
+            hideBanner = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                guard let self, !Task.isCancelled, self.menusOpen == 0,
+                      !self.panel.isVisible || !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
+                self.model.bannerVisible = false
+            }
+        }
     }
 
     private func layout() {
@@ -158,10 +185,13 @@ private final class UsagePanel: NSPanel {
             area = display.visibleFrame
             corner = saved
         }
-        let maxHeight = min(600, max(160, area.height - 110 - (model.feedback ? 52 : 0) - (model.warning != nil ? 55 : 0)))
+        let maxHeight = min(600, max(160, area.height - 110 - (model.warning != nil ? 55 : 0)))
         if model.maxListHeight != maxHeight { model.maxListHeight = maxHeight }
         let x = max(area.minX, min(corner.x, area.maxX - size.width))
-        let y = max(area.minY, min(corner.y, area.maxY) - size.height)
+        // Leave room for the toolbar above the cards so hovering doesn't
+        // move a pencil or drag target out from under the pointer.
+        let inset: CGFloat = model.bannerVisible ? 0 : (model.prefs.compact ? 34 : 48)
+        let y = max(area.minY, min(corner.y, area.maxY) - inset - size.height)
         positioning = true
         defer { positioning = false }
         panel.setFrame(NSRect(x: x, y: y,
@@ -206,15 +236,20 @@ private final class UsagePanel: NSPanel {
             try? await Task.sleep(nanoseconds: 200_000_000)
             print("Accounts \(count) panel \(panel.frame.size)")
             precondition(panel.isVisible && panel.frame.width == CGFloat(122 * columns + 22))
-            precondition(panel.frame.height == CGFloat(122 * rows + 82))
+            precondition(panel.frame.height == CGFloat(122 * rows + 48))
         }
+        let idle = panel.frame
+        pointer(true)
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        precondition(panel.frame.height == idle.height + 34 && abs(panel.frame.minY - idle.minY) < 1)
+        print("PASS hover reveals compact menu without shifting cards")
         let area = panel.screen!.visibleFrame
         let corner = NSPoint(x: area.minX + 60, y: area.maxY - 80)
         panel.setFrameTopLeftPoint(corner)
         NotificationCenter.default.post(name: .monitorDragged, object: panel)
-        model.feedback = true
+        model.bannerVisible = false
         try? await Task.sleep(nanoseconds: 250_000_000)
-        precondition(abs(panel.frame.minX - corner.x) < 1 && abs(panel.frame.maxY - corner.y) < 1)
+        precondition(abs(panel.frame.minX - corner.x) < 1 && abs(panel.frame.maxY + 34 - corner.y) < 1)
         panel.orderOut(nil)
         show()
         precondition(abs(panel.frame.minX - corner.x) < 1)
@@ -222,7 +257,7 @@ private final class UsagePanel: NSPanel {
         precondition(preferredCorner == nil)
         print("PASS moved panel survives reflow and reopening, reset position")
         model.prefs.compact = false
-        model.feedback = false
+        model.bannerVisible = true
         let id = model.prefs.accounts[0].id
         model.readings[id] = Reading(windows: [Quota(minutes: 300, remaining: 60, reset: nil)],
                                      email: "a-long-email-address-for-a-multi-line-test-account@example.com",

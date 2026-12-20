@@ -31,7 +31,7 @@ struct Preferences: Codable {
     @Published var now = Date()
     @Published var editing: Account?
     @Published var warning: String?
-    @Published var feedback = false
+    @Published var bannerVisible = false
     @Published var listHeight: CGFloat = 0
     @Published var maxListHeight: CGFloat = 600
     @Published var busy = Set<UUID>()
