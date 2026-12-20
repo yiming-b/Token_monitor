@@ -149,7 +149,7 @@ private final class UsagePanel: NSPanel {
             hideBanner = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 220_000_000)
                 guard let self, !Task.isCancelled, self.menusOpen == 0,
-                      !self.panel.isVisible || !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
+                      self.testing || !self.panel.isVisible || !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
                 self.model.bannerVisible = false
             }
         }
@@ -247,8 +247,9 @@ private final class UsagePanel: NSPanel {
         let corner = NSPoint(x: area.minX + 60, y: area.maxY - 80)
         panel.setFrameTopLeftPoint(corner)
         NotificationCenter.default.post(name: .monitorDragged, object: panel)
-        model.bannerVisible = false
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        pointer(false)
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        precondition(!model.bannerVisible)
         precondition(abs(panel.frame.minX - corner.x) < 1 && abs(panel.frame.maxY + 34 - corner.y) < 1)
         panel.orderOut(nil)
         show()

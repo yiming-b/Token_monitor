@@ -21,6 +21,13 @@ extension Notification.Name {
 }
 
 struct Dashboard: View {
+    // AppKit's borderless menu uses the native image size when it builds
+    // its button, independently of the SwiftUI label's frame.
+    private static let menuIcon: NSImage = {
+        let icon = NSApp.applicationIconImage.copy() as! NSImage
+        icon.size = NSSize(width: 24, height: 24)
+        return icon
+    }()
     @ObservedObject var model: Monitor
     @State private var showRate = false
     @State private var manual = false
@@ -67,7 +74,7 @@ struct Dashboard: View {
                 Divider()
                 Button("Quit Token Monitor") { NSApp.terminate(nil) }
             } label: {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
+                Image(nsImage: Self.menuIcon).frame(width: 26, height: 26)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("Token Monitor menu").accessibilityLabel("Token Monitor menu")
