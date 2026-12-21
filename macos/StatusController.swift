@@ -3,6 +3,14 @@ import Combine
 
 private final class UsagePanel: NSPanel {
     var hover: ((Bool) -> Void)?
+    var refresh: (() -> Void)?
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command && event.charactersIgnoringModifiers == "r" {
+            refresh?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
     override func mouseEntered(with event: NSEvent) { hover?(true) }
     override func mouseExited(with event: NSEvent) { hover?(false) }
     override func orderOut(_ sender: Any?) {
@@ -59,6 +67,7 @@ private final class UsagePanel: NSPanel {
         panel.isMovable = true
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         panel.contentView = host
+        panel.refresh = { [weak self] in self?.refresh() }
         if !testing {
             host.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
                                                owner: panel, userInfo: nil))
@@ -92,6 +101,9 @@ private final class UsagePanel: NSPanel {
         model.$editing.receive(on: RunLoop.main).sink { [weak self] account in
             self?.edit(account)
         }.store(in: &subscriptions)
+        model.$utility.dropFirst().receive(on: RunLoop.main).sink { [weak self] tool in
+            self?.openUtility(tool)
+        }.store(in: &subscriptions)
         if testing {
             Task { await testPanel() }
         } else {
@@ -124,7 +136,7 @@ private final class UsagePanel: NSPanel {
 
     @objc private func refresh() { model.refresh(force: true) }
     private func rememberPosition() {
-        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY + (model.bannerVisible ? 0 : (model.prefs.compact ? 34 : 48)))
+        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY + (model.controlsVisible ? 0 : (model.prefs.compact ? 34 : 48)))
         preferredCorner = corner
         if !testing { UserDefaults.standard.set(NSStringFromPoint(corner), forKey: positionKey) }
     }
@@ -190,13 +202,30 @@ private final class UsagePanel: NSPanel {
         let x = max(area.minX, min(corner.x, area.maxX - size.width))
         // Leave room for the toolbar above the cards so hovering doesn't
         // move a pencil or drag target out from under the pointer.
-        let inset: CGFloat = model.bannerVisible ? 0 : (model.prefs.compact ? 34 : 48)
-        let y = max(area.minY, min(corner.y, area.maxY) - inset - size.height)
+        let inset: CGFloat = model.controlsVisible ? 0 : (model.prefs.compact ? 34 : 48)
+        let footerSpace: CGFloat = model.controlsVisible ? 0 : (model.prefs.compact ? 32 : 42)
+        let y = max(area.minY + footerSpace, min(corner.y, area.maxY) - inset - size.height)
         positioning = true
         defer { positioning = false }
         panel.setFrame(NSRect(x: x, y: y,
                               width: size.width, height: size.height), display: true)
         panel.level = model.prefs.pinned ? .floating : .normal
+    }
+
+    private func openUtility(_ tool: UtilityPanel?) {
+        guard let tool else { edit(nil); return }
+        let view = tool == .settings ? AnyView(WidgetSettings(model: model)) : AnyView(FeedbackPanel(model: model))
+        let host = NSHostingController(rootView: view)
+        let window = NSWindow(contentViewController: host)
+        window.styleMask = [.titled, .closable]
+        window.setContentSize(host.view.fittingSize)
+        window.title = tool.rawValue
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        editor = window
+        panel.orderOut(nil)
+        window.makeKeyAndOrderFront(nil)
     }
 
     private func edit(_ account: Account?) {
@@ -222,7 +251,8 @@ private final class UsagePanel: NSPanel {
     }
 
     func windowWillClose(_ notification: Notification) {
-        if notification.object as? NSWindow === editor { model.editing = nil }
+        guard notification.object as? NSWindow === editor else { return }
+        if model.utility != nil { model.utility = nil } else { model.editing = nil }
     }
 
     private func testPanel() async {
@@ -236,13 +266,13 @@ private final class UsagePanel: NSPanel {
             try? await Task.sleep(nanoseconds: 200_000_000)
             print("Accounts \(count) panel \(panel.frame.size)")
             precondition(panel.isVisible && panel.frame.width == CGFloat(122 * columns + 22))
-            precondition(panel.frame.height == CGFloat(122 * rows + 48))
+            precondition(panel.frame.height == CGFloat(122 * rows + 16))
         }
         let idle = panel.frame
         pointer(true)
         try? await Task.sleep(nanoseconds: 250_000_000)
-        precondition(panel.frame.height == idle.height + 34 && abs(panel.frame.minY - idle.minY) < 1)
-        print("PASS hover reveals compact menu without shifting cards")
+        precondition(panel.frame.height == idle.height + 66 && abs(panel.frame.minY + 32 - idle.minY) < 1)
+        print("PASS hover reveals both bars without shifting cards")
         let area = panel.screen!.visibleFrame
         let corner = NSPoint(x: area.minX + 60, y: area.maxY - 80)
         panel.setFrameTopLeftPoint(corner)
@@ -273,6 +303,15 @@ private final class UsagePanel: NSPanel {
         model.editing = nil
         try? await Task.sleep(nanoseconds: 300_000_000)
         precondition(panel.isVisible)
+        for tool in [UtilityPanel.settings, .feedback] {
+            model.utility = tool
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            precondition(editor?.isVisible == true && editor?.title == tool.rawValue)
+            editor?.close()
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            precondition(model.utility == nil && panel.isVisible)
+        }
+        print("PASS settings and feedback windows return to the widget")
         panel.cancelOperation(nil)
         precondition(!panel.isVisible)
         print("PASS menu bar, silent launch, resizing, account editor and dismissal")

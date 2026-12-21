@@ -13,6 +13,7 @@ struct Problem: LocalizedError {
 
 enum Source: String, CaseIterable, Codable {
     case codex = "ChatGPT · Codex", claude = "Claude Code", gemini = "Gemini", file = "Local JSON"
+    static let addable: [Source] = [.codex, .claude, .file]
     var isFile: Bool { self == .file || self == .gemini }
     var tool: String { self == .codex ? "codex" : "claude" }
     var key: String { self == .codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR" }

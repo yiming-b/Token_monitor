@@ -27,6 +27,14 @@ struct Launcher {
 @MainActor func testViews() throws {
     _ = NSApplication.shared
     let model = Monitor(preview: true)
+    precondition(!Source.addable.contains(.gemini) && Source.gemini.isFile)
+    let oldPrefs = try JSONDecoder().decode(Preferences.self, from: Data(#"{"accounts":[],"theme":"Light","compact":false,"pinned":false,"seconds":60}"#.utf8))
+    precondition(oldPrefs.backgroundOpacity == 0.85 && oldPrefs.alwaysShowControls == nil)
+    _ = try render(WidgetSettings(model: model), "settings")
+    _ = try render(FeedbackPanel(model: model), "feedback")
+    model.prefs.alwaysShowControls = true
+    precondition(model.controlsVisible)
+    model.prefs.alwaysShowControls = false
     model.bannerVisible = true
     precondition(model.prefs.accounts.isEmpty)
     _ = try render(Dashboard(model: model), "empty")

@@ -24,6 +24,11 @@ struct Preferences: Codable {
     var compact = false
     var pinned = false
     var seconds = 60 // zero for manual
+    // Optional for preferences written before 0.11.
+    var meterColors: MeterColors?
+    var transparency: Int?
+    var alwaysShowControls: Bool?
+    var backgroundOpacity: Double { 1 - Double(min(60, max(0, transparency ?? 15))) / 100 }
 }
 
 @MainActor final class Monitor: ObservableObject {
@@ -31,6 +36,8 @@ struct Preferences: Codable {
     @Published var readings = [UUID: Reading]()
     @Published var now = Date()
     @Published var editing: Account?
+    @Published var utility: UtilityPanel?
+    var controlsVisible: Bool { bannerVisible || prefs.alwaysShowControls == true }
     @Published var warning: String?
     @Published var bannerVisible = false
     @Published var listHeight: CGFloat = 0
@@ -166,7 +173,8 @@ struct Tile: View {
     func meter(_ q: Quota, index: Int) -> some View {
         let value = q.value(model.now)
         let color = (value ?? 100) <= 10 ? Color(red: 0.79, green: 0.44, blue: 0.42) :
-            (value ?? 100) <= 25 ? Color(red: 0.76, green: 0.56, blue: 0.32) : theme[q.minutes >= 10080 ? 4 : 3]
+            (value ?? 100) <= 25 ? Color(red: 0.76, green: 0.56, blue: 0.32) :
+            (model.prefs.meterColors ?? .automatic).color(theme, weekly: q.minutes >= 10080)
         return VStack(spacing: compact ? 3 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(q.label(compact)).font(.system(size: compact ? 11 : 13, weight: .medium)).foregroundStyle(theme.secondaryText)
@@ -218,7 +226,8 @@ struct Tile: View {
         .foregroundStyle(theme[0])
         .background {
             let shape = RoundedRectangle(cornerRadius: compact ? 19 : 22, style: .continuous)
-            shape.fill(LinearGradient(colors: [theme[2].opacity(0.84), theme[2].opacity(0.49)],
+            let opacity = model.prefs.backgroundOpacity
+            shape.fill(LinearGradient(colors: [theme[2].opacity(opacity), theme[2].opacity(opacity * 0.62)],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(shape.strokeBorder(reading.error == nil ? Color.white.opacity(theme.dark ? 0.18 : 0.85) : .orange.opacity(0.65)))
                 .shadow(color: .black.opacity(0.055), radius: 5, y: 2)

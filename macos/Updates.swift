@@ -5,7 +5,6 @@ struct MacRelease {
     let number: String
     let installer: URL
     static let page = URL(string: "https://github.com/yiming-b/Token_monitor/releases")!
-    static let feedback = URL(string: "mailto:yiming.bian1217@gmail.com?subject=Token%20Monitor%20feedback")!
 
     // A newer Windows-only release must not hide the most recent Mac package.
     static func latest(_ data: Data) throws -> MacRelease {
@@ -66,8 +65,8 @@ struct MacRelease {
     @MainActor static func open(_ url: URL) {
         guard !NSWorkspace.shared.open(url) else { return }
         let alert = NSAlert()
-        alert.messageText = url == feedback ? "Email feedback to yiming.bian1217@gmail.com" : "Couldn’t open your browser"
-        alert.informativeText = url == feedback ? "Set up a mail app or use your webmail." : page.absoluteString
+        alert.messageText = "Couldn’t open your browser"
+        alert.informativeText = page.absoluteString
         alert.runModal()
     }
 }

@@ -40,9 +40,6 @@ struct Dashboard: View {
         return icon
     }()
     @ObservedObject var model: Monitor
-    @State private var showRate = false
-    @State private var manual = false
-    @State private var interval = "60"
     var compact: Bool { model.prefs.compact }
     var theme: Theme { model.prefs.theme }
     var columns: Int {
@@ -59,29 +56,17 @@ struct Dashboard: View {
     }
     @State private var checking = false
 
-    private func settings() {
-        let seconds = model.prefs.seconds
-        manual = seconds == 0
-        interval = String(manual ? 60 : seconds)
-        showRate = true
-    }
-
     var banner: some View {
         HStack(spacing: tiny ? 5 : 10) {
             Menu {
-                Button("Add account…") { model.editing = Account() }
-                Menu("Theme") {
-                    Picker("Theme", selection: $model.prefs.theme) {
-                        ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.inline)
-                }
-                Button("Settings…") { settings() }
+                Button("Add account") { model.editing = Account() }
+                Button("Settings") { model.utility = .settings }
                 Divider()
-                Button(checking ? "Checking for updates…" : "Check for updates…") {
+                Button(checking ? "Checking for updates" : "Check for updates") {
                     checking = true
                     Task { await MacRelease.present(); checking = false }
                 }.disabled(checking)
-                Button("Send feedback…") { MacRelease.open(MacRelease.feedback) }
+                Button("Send feedback") { model.utility = .feedback }
                 Divider()
                 Button("Quit Token Monitor") { NSApp.terminate(nil) }
             } label: {
@@ -110,27 +95,6 @@ struct Dashboard: View {
         .padding(.horizontal, tiny ? 6 : 12)
         .frame(height: compact ? 34 : 48)
     }
-    var rateEditor: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Refresh settings").font(.headline)
-            Picker("Refresh", selection: $manual) {
-                Text("Manual").tag(true)
-                Text("Automatic").tag(false)
-            }.pickerStyle(.segmented).labelsHidden()
-            HStack {
-                TextField("Seconds", text: $interval).frame(width: 70)
-                Text("seconds (1–3,600)")
-            }.disabled(manual)
-            HStack {
-                Spacer()
-                Button("Cancel") { showRate = false }
-                Button("Save") {
-                    model.prefs.seconds = manual ? 0 : Int(interval) ?? 60
-                    showRate = false
-                }.disabled(!manual && !(1...3600).contains(Int(interval) ?? 0)).keyboardShortcut(.defaultAction)
-            }
-        }.padding().frame(width: 250)
-    }
     var footer: some View {
         let seconds = model.prefs.seconds
         let stamp = model.prefs.accounts.filter { $0.source == .claude }.compactMap { model.readings[$0.id]?.date }.min()
@@ -142,17 +106,17 @@ struct Dashboard: View {
             Spacer()
             Button { model.refresh(force: true) } label: { Image(systemName: "arrow.clockwise") }
                 .help("Refresh now").keyboardShortcut("r").disabled(model.busy.count == model.prefs.accounts.count)
-            Button(action: settings) {
+            Button { model.utility = .settings } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "clock")
                     if !tiny { Text(seconds == 0 ? "Manual" : "Auto · " + (seconds % 60 == 0 ? "\(seconds/60)m" : "\(seconds)s")) }
                 }
-            }.help("Refresh settings").popover(isPresented: $showRate) { rateEditor }
+            }.help("Settings")
         }.buttonStyle(.plain).padding(.horizontal, tiny ? 12 : 16).frame(height: compact ? 32 : 42)
     }
     var body: some View {
         VStack(spacing: 0) {
-            if model.bannerVisible { banner }
+            if model.controlsVisible { banner }
             if model.prefs.accounts.isEmpty {
                 VStack(spacing: 10) {
                     if !tiny { Text("Add your first account to see your usage.").font(.callout).foregroundStyle(.secondary) }
@@ -166,13 +130,13 @@ struct Dashboard: View {
                 }.frame(height: height)
             }
             if let warning = model.warning { Text(warning).font(.caption).foregroundColor(.orange).padding(.horizontal) }
-            footer
+            if model.controlsVisible { footer }
         }
         .frame(width: compact ? CGFloat(columns * 122 + 22) : 388).fixedSize(horizontal: true, vertical: true)
         .background {
             ZStack {
                 Backdrop()
-                theme[1].opacity(0.82)
+                theme[1].opacity(model.prefs.backgroundOpacity)
                 LinearGradient(colors: [.white.opacity(theme.dark ? 0.08 : 0.45), .clear, theme[4].opacity(0.13)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
             }

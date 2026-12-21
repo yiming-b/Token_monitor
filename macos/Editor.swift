@@ -190,7 +190,7 @@ struct Editor: View {
         VStack(alignment: .leading, spacing: 14) {
             if isNew {
                 Picker("Provider", selection: $account.source) {
-                    ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(Source.addable, id: \.self) { Text($0.rawValue).tag($0) }
                 }.disabled(working).onChange(of: account.source) { source in
                     account.path = ""
                     account.id = UUID()
