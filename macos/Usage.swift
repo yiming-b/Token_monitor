@@ -61,7 +61,7 @@ struct Quota {
     func resetText(_ now: Date) -> String {
         guard let reset else { return "Reset unknown" }
         let s = Int(reset.timeIntervalSince(now))
-        if s <= 0 { return "Reset · refresh to check" }
+        if s <= 0 { return "Waiting for new limit" }
         return "Resets in " + (s >= 86400 ? "\(s/86400)d \(s/3600%24)h" : s >= 3600 ? "\(s/3600)h \(s/60%60)m" : "\(s/60)m \(s%60)s")
     }
 }

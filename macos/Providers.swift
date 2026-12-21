@@ -255,6 +255,7 @@ final class RPC {
 final class Provider: @unchecked Sendable {
     let queue = DispatchQueue(label: "TokenMonitor.usage", qos: .utility)
     private var rpc: RPC?
+    private var nextReset: Date?
     private var identity = Object()
     private var identityError: String?
     private var checked = Date.distantPast
@@ -273,13 +274,39 @@ final class Provider: @unchecked Sendable {
         guard attrs.isRegularFile == true, (attrs.fileSize ?? 0) < 2_000_000 else { throw Problem("Choose a usage JSON file under 2 MB.") }
         return try Reading.parse(decode(Data(contentsOf: file)), date: attrs.contentModificationDate ?? Date())
     }
+    static func freshCodex(read: () throws -> Reading, reconnect: () -> Void) throws -> Reading {
+        let waiting = "Codex hasn’t reported the new allowance yet. Refresh in a moment."
+        for attempt in 0...1 {
+            do {
+                var result = try read()
+                let observed = result.date ?? Date()
+                let expired = result.windows.filter { $0.value(observed) == nil }
+                if expired.isEmpty { return result }
+                if attempt == 1 {
+                    if expired.count == result.windows.count { throw Problem(waiting) }
+                    result.error = waiting
+                    return result
+                }
+            } catch {
+                reconnect()
+                if attempt == 1 || (error as? Problem)?.message.contains("Sign in") == true { throw error }
+                continue
+            }
+            reconnect()
+        }
+        throw Problem(waiting)
+    }
+
     func read(_ account: Account, force: Bool) throws -> Reading {
         dispatchPrecondition(condition: .onQueue(queue))
         if account.source == .codex {
-            do {
+            if force || (nextReset ?? .distantFuture) <= Date() { rpc = nil }
+            let fresh = try Self.freshCodex(read: {
                 if rpc?.process.isRunning != true { rpc = try RPC(Command(account)) }
                 return try rpc!.read()
-            } catch { rpc = nil; throw error }
+            }, reconnect: { rpc = nil })
+            nextReset = fresh.windows.compactMap(\.reset).filter { $0 > Date() }.min()
+            return fresh
         }
         if account.source == .claude && (force || checked.timeIntervalSinceNow < -60) {
             do {

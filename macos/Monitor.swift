@@ -6,10 +6,10 @@ enum Theme: String, Codable, CaseIterable {
     var dark: Bool { self != .light }
     var palette: [Int] {
         switch self {
-        case .light: return [0x15263c, 0xf1f4f9, 0xffffff, 0x0a9988, 0x546bea]
-        case .midnight: return [0x101827, 0x162136, 0x202f47, 0x51dabe, 0x91a4ff]
-        case .forest: return [0x0e2926, 0x133430, 0x1c433d, 0x65e4bb, 0xb7d78a]
-        case .plum: return [0x281834, 0x352241, 0x483155, 0xeda6cb, 0xc4a2ff]
+        case .light: return [0x253044, 0xe3e9f1, 0xffffff, 0x4b907f, 0x7889b7]
+        case .midnight: return [0xe6edf7, 0x1b2331, 0x414c60, 0x87bfaf, 0x9baed5]
+        case .forest: return [0xe4efea, 0x20312f, 0x465c55, 0x90c1a0, 0x87b1bd]
+        case .plum: return [0xf4eaf1, 0x352b39, 0x655269, 0xd0a0b8, 0xb6a8d4]
         }
     }
     subscript(i: Int) -> Color {
@@ -164,16 +164,17 @@ struct Tile: View {
     }
     func meter(_ q: Quota, index: Int) -> some View {
         let value = q.value(model.now)
-        let color = (value ?? 100) < 10 ? Color.red : (value ?? 100) < 20 ? .orange : theme[3 + index%2]
+        let color = (value ?? 100) <= 10 ? Color(red: 0.79, green: 0.44, blue: 0.42) :
+            (value ?? 100) <= 25 ? Color(red: 0.76, green: 0.56, blue: 0.32) : theme[q.minutes >= 10080 ? 4 : 3]
         return VStack(spacing: compact ? 3 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(q.label(compact)).font(.system(size: compact ? 11 : 13, weight: .medium)).foregroundStyle(.secondary)
                 Spacer(minLength: 1)
-                Text(value.map { "\(Int($0.rounded()))%" } ?? "—").font(.system(size: compact ? 14 : 18, weight: .semibold)).monospacedDigit()
+                Text(value.map { "\(Int($0.rounded()))%" } ?? "—").font(.system(size: compact ? 14 : 20, weight: .semibold, design: .rounded)).monospacedDigit()
             }.lineLimit(1).minimumScaleFactor(0.75)
             GeometryReader { geo in
-                Capsule().fill(Color.secondary.opacity(0.16)).overlay(alignment: .leading) {
-                    Capsule().fill(color).frame(width: geo.size.width * CGFloat((value ?? 0)/100))
+                Capsule().fill(Color.secondary.opacity(0.13)).overlay(alignment: .leading) {
+                    Capsule().fill(color.gradient).frame(width: geo.size.width * CGFloat((value ?? 0)/100))
                 }
             }.frame(height: compact ? 4 : 7)
             if !compact { Text(q.resetText(model.now)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
@@ -213,8 +214,14 @@ struct Tile: View {
         .padding(compact ? 10 : 14)
         .frame(width: compact ? 114 : 358, height: compact ? 114 : nil)
         .frame(minHeight: compact ? 114 : 158)
-        .background(theme[2], in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(reading.error == nil ? Color.secondary.opacity(0.18) : .orange, lineWidth: 1))
+        .foregroundStyle(theme[0])
+        .background {
+            let shape = RoundedRectangle(cornerRadius: compact ? 19 : 22, style: .continuous)
+            shape.fill(LinearGradient(colors: [theme[2].opacity(0.84), theme[2].opacity(0.49)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(shape.strokeBorder(reading.error == nil ? Color.white.opacity(theme.dark ? 0.18 : 0.85) : .orange.opacity(0.65)))
+                .shadow(color: .black.opacity(0.055), radius: 5, y: 2)
+        }
         .contentShape(Rectangle()).onHover { hover = $0 }
         .onTapGesture(count: 2) { model.editing = account }
         .help(info).accessibilityLabel(info)

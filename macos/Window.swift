@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct Backdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.blendingMode = .behindWindow
+        view.material = .hudWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 private struct DragSurface: NSViewRepresentable {
     final class Surface: NSView {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -95,9 +106,9 @@ struct Dashboard: View {
             Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark").frame(width: 22, height: 24) }
                 .help("Hide panel")
         }
-        .buttonStyle(.plain).foregroundColor(.white).font(.system(size: tiny ? 12 : 14))
+        .buttonStyle(.plain).foregroundColor(theme[0]).font(.system(size: tiny ? 12 : 14, weight: .medium))
         .padding(.horizontal, tiny ? 6 : 12)
-        .frame(height: compact ? 34 : 48).background(theme[0])
+        .frame(height: compact ? 34 : 48)
     }
     var rateEditor: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -158,7 +169,16 @@ struct Dashboard: View {
             footer
         }
         .frame(width: compact ? CGFloat(columns * 122 + 22) : 388).fixedSize(horizontal: true, vertical: true)
-        .background(theme[1]).clipShape(RoundedRectangle(cornerRadius: 13))
+        .background {
+            ZStack {
+                Backdrop()
+                theme[1].opacity(0.82)
+                LinearGradient(colors: [.white.opacity(theme.dark ? 0.08 : 0.45), .clear, theme[4].opacity(0.13)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(.white.opacity(theme.dark ? 0.2 : 0.7)))
         .environment(\.colorScheme, theme.dark ? .dark : .light)
     }
 }

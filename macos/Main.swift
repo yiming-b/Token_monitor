@@ -75,6 +75,17 @@ struct Launcher {
 
 func testProviders() throws {
     try testMacUpdates()
+    let now = Date()
+    let expired = Quota(minutes: 10080, remaining: 0, reset: now.addingTimeInterval(-1))
+    let weekly = Quota(minutes: 10080, remaining: 94, reset: now.addingTimeInterval(604800))
+    var retries = 0
+    let recovered = try Provider.freshCodex(read: {
+        Reading(windows: [retries == 0 ? expired : weekly], date: now)
+    }, reconnect: { retries += 1 })
+    precondition(recovered.windows.first?.remaining == 94 && retries == 1)
+    let stale = try? Provider.freshCodex(read: { Reading(windows: [expired], date: now) }, reconnect: {})
+    precondition(stale == nil)
+    print("PASS Codex reconnects on expired windows and never invents a fresh allowance")
     let local = try Reading.parse(["five_hour": ["used_percentage": 12], "seven_day": ["used_percentage": 90]])
     precondition(local.windows.map(\.remaining) == [88, 10])
     let free = try Reading.parse(["rateLimitsByLimitId": ["codex": ["planType": "free",
