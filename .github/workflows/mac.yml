@@ -5,21 +5,26 @@ on:
       runner:
         description: Mac build host (the installer includes both architectures)
         type: choice
-        default: macos-26-intel
-        options: [macos-26-intel, macos-26, macos-15]
+        default: macos-15-intel
+        options: [macos-15-intel, macos-26-intel, macos-26, macos-15]
   push:
     paths: ['macos/**', 'src/Assets/**', 'src/TokenMonitor.ico', '.github/workflows/mac.yml']
 permissions:
   contents: read
 jobs:
   universal:
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
-    timeout-minutes: 10
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash macos/package.sh
+      - name: Compile and package both architectures
+        run: bash macos/package.sh --build-only
+        timeout-minutes: 10
+      - name: Extract, verify and test the packaged app
+        run: bash macos/package.sh --test-only
+        timeout-minutes: 3
       - uses: actions/upload-artifact@v4
         with:
           name: macos-universal

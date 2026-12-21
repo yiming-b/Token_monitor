@@ -6,6 +6,8 @@ app="out/stage/Token Monitor.app"
 bin="$app/Contents/MacOS/TokenMonitor"
 res="$app/Contents/Resources"
 pkg="out/TokenMonitor-$version-macos-universal.pkg"
+
+build_package() {
 mkdir -p "$res" "$(dirname "$bin")"
 cp src/Assets/* "$res/"
 sed "s/VERSION_NUMBER/$version/g" macos/Info.plist > "$app/Contents/Info.plist"
@@ -19,7 +21,8 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns out/Monitor.iconset -o "$res/Monitor.icns"
 for arch in arm64 x86_64; do
-  xcrun --sdk macosx swiftc -parse-as-library -swift-version 5 -target "$arch-apple-macos13.0" -O macos/*.swift -o "out/$arch"
+  echo "Building $arch"
+  xcrun --sdk macosx swiftc -parse-as-library -swift-version 5 -target "$arch-apple-macos13.0" -O -whole-module-optimization macos/*.swift -o "out/$arch"
 done
 lipo -create out/arm64 out/x86_64 -output "$bin"
 codesign --force --sign - "$app"
@@ -27,14 +30,26 @@ codesign --verify --deep --strict "$app"
 pkgbuild --analyze --root out/stage out/components.plist
 plutil -replace 0.BundleIsRelocatable -bool NO out/components.plist
 pkgbuild --root out/stage --component-plist out/components.plist --identifier com.yiming-b.TokenMonitor --version "$version" --install-location /Applications "$pkg"
+}
+
+case "${1:-}" in
+  --build-only) build_package; exit 0 ;;
+  --test-only) ;;
+  "") build_package ;;
+  *) echo "Usage: bash macos/package.sh [--build-only|--test-only]" >&2; exit 2 ;;
+esac
+
 tmp=$(mktemp -d)
 pkgutil --expand-full "$pkg" "$tmp/check"
 installed="$tmp/check/Payload/Token Monitor.app"
 codesign --verify --deep --strict "$installed"
 exe="$installed/Contents/MacOS/TokenMonitor"
 lipo "$exe" -verify_arch arm64 x86_64
-"$exe" --self-test
-"$exe" --test-window
+# Stop a blocked graphical test without waiting for the whole CI job timeout.
+for test in --self-test --test-window; do
+  echo "Testing $test"
+  /usr/bin/perl -e 'alarm 45; exec @ARGV or die $!' "$exe" "$test"
+done
 mkdir -p "$tmp/profile"
 echo '{"rate_limits":{"five_hour":{"used_percentage":17}},"ignored":"private"}' | "$exe" --claude-status "$tmp/profile"
 grep -q five_hour "$tmp/profile/token-monitor.json"
