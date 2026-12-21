@@ -15,6 +15,26 @@ static class Tests
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Contains("--codex-live"))
+        {
+            using var reader = new CodexReader(new Account(Source.Codex, "ChatGPT"));
+            foreach (bool force in new[] { false, true })
+            {
+                var live = reader.ReadAsync(default, force).GetAwaiter().GetResult();
+                foreach (var w in live.Windows)
+                    Console.WriteLine($"{w.Label} expired={w.Expired(DateTimeOffset.UtcNow)}, hasReset={w.Reset != null}, empty={w.Remaining == 0}");
+                Check(live.Windows.Count > 0, "Codex returned limits");
+            }
+            return;
+        }
+        if (args.Contains("--updates-live"))
+        {
+            var latest = WindowsRelease.LatestAsync().GetAwaiter().GetResult();
+            Console.WriteLine($"GitHub returned {latest.Number} at {latest.Installer}");
+            return;
+        }
+        TestReleases();
+        TestReset();
         if (args.Contains("--claude-live"))
         {
             var card = Settings.Load(Settings.FileName).Accounts.FirstOrDefault(a => a.Source == Source.Claude)
@@ -209,6 +229,46 @@ static class Tests
         finally { Directory.Delete(path, true); }
     }
 
+    static void TestReset()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Usage stale = new([new Quota(10080, 0, now.AddMinutes(-1))], now);
+        Usage fresh = new([new Quota(300, 68, now.AddHours(1)), new Quota(10080, 93, now.AddDays(6))], now);
+        int retries = 0;
+        Usage Read(Func<Task<Usage>> call) =>
+            CodexReader.Fresh(_ => call(), () => retries++, default).GetAwaiter().GetResult();
+        var reset = Read(() => Task.FromResult(retries == 0 ? stale : fresh));
+        Check(reset == fresh && retries == 1, "expired weekly quota reconnects and uses the actual new allowance");
+        retries = 0;
+        var resumed = Read(() => retries == 0 ? throw new IOException("closed pipe") : Task.FromResult(fresh));
+        Check(resumed == fresh && retries == 1, "broken Codex connection recovers within one refresh");
+        retries = 0;
+        try { Read(() => Task.FromResult(stale)); throw new Exception("Stale report was accepted"); }
+        catch (UsageException) { Check(retries == 1, "expired responses stop after one retry without assuming 100%"); }
+        retries = 0;
+        var partial = Read(() => Task.FromResult(new Usage([fresh.FiveHour!, stale.Weekly!], now)));
+        Check(partial.FiveHour?.Remaining == 68 && partial.Weekly!.Expired(now) && retries == 1,
+            "unexpired session remains visible during delayed weekly rollover");
+    }
+
+    static void TestReleases()
+    {
+        var release = WindowsRelease.Latest("""
+            [
+              {"tag_name":"v0.9.4","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.9.4-windows-x64.msi","state":"uploaded"}]},
+              {"tag_name":"v1.1.0","draft":false,"prerelease":true,"assets":[{"name":"TokenMonitor-1.1.0-windows-x64.msi","state":"uploaded"}]},
+              {"tag_name":"v0.11.0","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.11.0-macos-universal.pkg","state":"uploaded"}]},
+              {"tag_name":"v0.10.0","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.10.0-windows-x64.msi","state":"uploaded"}]},
+              {"tag_name":"v1.2.0","draft":true,"prerelease":false,"assets":[{"name":"TokenMonitor-1.2.0-windows-x64.msi","state":"uploaded"}]}
+            ]
+            """u8.ToArray());
+        Check(release.Number == new Version(0,10,0) &&
+              release.Installer == "https://github.com/yiming-b/Token_monitor/releases/download/v0.10.0/TokenMonitor-0.10.0-windows-x64.msi",
+            "latest stable Windows installer across platform-specific releases");
+        try { WindowsRelease.Latest("[]"u8.ToArray()); throw new Exception("Missing release accepted"); }
+        catch (InvalidDataException) { Check(true, "missing MSI handled"); }
+    }
+
     static Usage TestClaudeUsage()
     {
         var now = DateTimeOffset.Parse("2026-12-31T23:30:00Z");
@@ -256,6 +316,7 @@ static class Tests
         settings.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1"));
         settings.Accounts.Add(new Account(Source.Codex, "ChatGPT_2"));
         var window = new MonitorWindow(settings, path, lookupClaude: false);
+        window.RevealBanner();
         var root = (FrameworkElement)window.Content;
         var now = DateTimeOffset.Now;
 
@@ -330,6 +391,7 @@ static class Tests
             settings = new Settings { Compact = true, Accounts = Enumerable.Range(1, count)
                 .Select(i => new Account(Source.Claude, $"ClaudeCode_{i}", $"test{i}")).ToList() };
             window = new MonitorWindow(settings, path, lookupClaude: false);
+            if (count != 2) window.RevealBanner();
             root = (FrameworkElement)window.Content;
             Layout();
             foreach (var card in Descendants(root).OfType<UsageCard>())

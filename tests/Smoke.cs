@@ -22,6 +22,17 @@ static class Smoke
         {
             Wait(() => HasText(window, "88%"));
             if (HasText(window, "Remaining usage")) throw new Exception("Old header still visible");
+            window.RevealBanner();
+            window.UpdateLayout();
+            if (HasText(window, "  Add") || HasText(window, "If you have any suggestion or advice, please email yiming.bian1217@gmail.com"))
+                throw new Exception("Unexpected banner action or feedback footer");
+            Click(window, "Token Monitor menu");
+            var labels = Find<Button>(window.MenuPopup!.Child).Select(b => b.ToolTip as string);
+            if (!labels.SequenceEqual(new[] { "Add account", "Window theme", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" }))
+                throw new Exception("Missing icon menu item");
+            PreviewControl((FrameworkElement)window.MenuPopup.Child, "icon-menu");
+            window.MenuPopup.IsOpen = false;
+            Console.WriteLine("PASS icon menu commands and clean footer");
             TestPhoto(window, folder);
             Write(24);
             Click(window, "Refresh now (F5)");
@@ -32,7 +43,7 @@ static class Smoke
                 Click(dialog, "Save changes");
             });
             Wait(() => HasText(window, "Changed") && HasText(window, "76%"));
-            WithDialog(window, "Refresh settings", dialog =>
+            WithDialog(window, "Settings", dialog =>
             {
                 Find<RadioButton>(dialog).Last().IsChecked = true;
                 var value = Find<TextBox>(dialog).First();
@@ -131,13 +142,24 @@ static class Smoke
         var settings = new Settings { Compact = true, Seconds = 1, Accounts = [new(Source.File, "Example", file)] };
         var window = new MonitorWindow(settings, Path.Combine(folder, "tray-settings.json"), lookupClaude: false)
             { Opacity = 0, ShowActivated = false };
-        using var tray = new Tray(window, () => { });
+        bool quit = false;
+        using var tray = new Tray(window, () => quit = true);
         window.StartTracking();
         if (window.IsVisible || window.ShowInTaskbar) throw new Exception("Expected a silent tray launch");
         tray.Show();
         Wait(() => HasText(window, "80%"));
         if (!window.IsVisible || window.Width != 158 || window.ShowInTaskbar)
             throw new Exception("Unexpected tray panel dimensions");
+        window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
+            { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
+        window.UpdateLayout();
+        if (!window.BannerVisible) throw new Exception("Banner did not appear");
+        if (!window.IsMouseOver)
+        {
+            window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
+                { RoutedEvent = System.Windows.Input.Mouse.MouseLeaveEvent });
+            Wait(() => !window.BannerVisible);
+        }
         window.Close();
         if (window.IsVisible) throw new Exception("Expected close to hide");
         Write(40);
@@ -150,7 +172,10 @@ static class Smoke
         if (window.Width != 404 || window.Left + window.Width > SystemParameters.WorkArea.Right + 1)
             throw new Exception("Tray panel expanded past screen bounds");
         Click(window, "Hide panel");
-        window.TrayMode = false;
+        if (quit || window.IsVisible) throw new Exception("Close should only hide the panel");
+        tray.Show();
+        Click(window, "Exit Token Monitor");
+        if (!quit || window.TrayMode) throw new Exception("Menu did not request exit");
         window.Close();
         Console.WriteLine("PASS silent tray launch, hidden polling, reopen, resize and hide");
     }
@@ -179,6 +204,7 @@ static class Smoke
         if (settings.Accounts[3] != initial[0]) throw new Exception("Cross-row reorder failed");
         Drag(3, 0);
         if (!settings.Accounts.SequenceEqual(initial)) throw new Exception("Tile order failed to restore");
+        var beforeTheme = Themes.CardGlass.GradientStops[0].Color;
         Click(window, "Window theme");
         var choices = window.ThemePicker?.Child ?? throw new Exception("Missing theme picker");
         Find<Button>(choices).Single(b => Equals(b.ToolTip, "Midnight"))
@@ -186,7 +212,8 @@ static class Smoke
         var persisted = Settings.Load(path);
         if (!persisted.Compact || persisted.Theme != WindowTheme.Midnight || window.ThemePicker.IsOpen)
             throw new Exception("View or theme did not persist");
-        if (cards[0].Background != UI.Color(UI.Surface)) throw new Exception("Theme did not repaint existing card");
+        if (cards[0].Background != Themes.CardGlass || beforeTheme == Themes.CardGlass.GradientStops[0].Color)
+            throw new Exception("Theme did not repaint existing card");
         Click(window, "Detailed view");
         window.UpdateLayout();
         if (Settings.Load(path).Compact || !Find<UsageCard>(window).SequenceEqual(cards) ||
@@ -319,9 +346,14 @@ static class Smoke
 
     static void Preview(Editor dialog, string name)
     {
-        if (!Environment.GetCommandLineArgs().Contains("--preview")) return;
         dialog.UpdateLayout();
-        var root = (FrameworkElement)dialog.Content;
+        PreviewControl((FrameworkElement)dialog.Content, name);
+    }
+
+    static void PreviewControl(FrameworkElement root, string name)
+    {
+        if (!Environment.GetCommandLineArgs().Contains("--preview")) return;
+        root.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(root);
         var encoder = new PngBitmapEncoder();
@@ -357,8 +389,22 @@ static class Smoke
         if (!condition()) throw new TimeoutException("Window did not update");
     }
 
-    static void Click(Window window, string tip) => Find<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == tip)
-        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static void Click(Window window, string tip)
+    {
+        DependencyObject root = window;
+        if (window is MonitorWindow panel)
+        {
+            panel.RevealBanner();
+            window.UpdateLayout();
+            if (tip is "Add account" or "Window theme" or "Settings" or "Exit Token Monitor")
+            {
+                Click(window, "Token Monitor menu");
+                root = panel.MenuPopup!.Child;
+            }
+        }
+        Find<Button>(root).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == tip)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
 
     static bool HasText(Window window, string text) => Find<TextBlock>(window).Any(t => t.Text == text);
 

@@ -99,11 +99,12 @@ sealed class CodexReader(Account account) : IUsageReader
     public LoginInfo? Identity { get; private set; }
     Process? server;
     int sequence;
-    static readonly Lazy<string?> Binary = new(Locate);
+    DateTimeOffset? nextReset;
+    public string? Warning { get; private set; }
 
     internal static ProcessStartInfo LoginCommand(string folder)
     {
-        var binary = Binary.Value ?? throw new UsageException("Install Codex and restart Token Monitor.");
+        var binary = Locate() ?? throw new UsageException("Install Codex and refresh Token Monitor.");
         var start = new ProcessStartInfo(binary, "login")
         {
             UseShellExecute = false,
@@ -173,8 +174,46 @@ sealed class CodexReader(Account account) : IUsageReader
 
     public async Task<Usage> ReadAsync(CancellationToken cancellation, bool force = false)
     {
+        // Long-lived app servers can go stale after sleep, CLI upgrades or a reset.
+        // Locate the executable again and reopen the same profile on refresh.
+        cancellation.ThrowIfCancellationRequested();
+        if (force || nextReset <= DateTimeOffset.UtcNow) Dispose();
+        var reading = await Fresh(ReadOnce, Dispose, cancellation);
+        nextReset = reading.Windows.Select(w => w.Reset).Where(r => r > reading.Observed).Min();
+        Warning = reading.Windows.Any(w => w.Expired(reading.Observed)) ? Waiting : null;
+        return reading;
+    }
+
+    const string Waiting = "Codex hasn’t reported the new allowance yet. Refresh in a moment.";
+
+    internal static async Task<Usage> Fresh(Func<CancellationToken, Task<Usage>> read, Action reconnect, CancellationToken token)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var reading = await read(token);
+                if (!reading.Windows.Any(w => w.Expired(reading.Observed))) return reading;
+                if (attempt > 0)
+                {
+                    if (reading.Windows.All(w => w.Expired(reading.Observed))) throw new UsageException(Waiting);
+                    return reading;
+                }
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested &&
+                ex is IOException or OperationCanceledException or JsonException or System.ComponentModel.Win32Exception)
+            {
+                if (attempt > 0) throw new UsageException("Codex stopped responding. Check your connection and refresh.");
+            }
+            reconnect();
+        }
+    }
+
+    async Task<Usage> ReadOnce(CancellationToken cancellation)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
         var token = timeout.Token;
         try
         {
@@ -183,7 +222,7 @@ sealed class CodexReader(Account account) : IUsageReader
             {
                 Dispose();
                 if (!Directory.Exists(account.Location)) throw new UsageException("Sign in to this Codex profile first.");
-                var binary = Binary.Value ?? throw new UsageException("Install Codex and restart Token Monitor.");
+                var binary = Locate() ?? throw new UsageException("Install Codex and refresh Token Monitor.");
                 var start = new ProcessStartInfo(binary, "app-server")
                 {
                     UseShellExecute = false,
@@ -242,7 +281,7 @@ sealed class CodexReader(Account account) : IUsageReader
                 throw new UsageException("Check Codex sign-in and connection, then refresh.");
             return root.GetProperty("result").Clone();
         }
-        throw new UsageException("Codex stopped responding. Try refreshing.");
+        throw new EndOfStreamException();
     }
 
     public void Dispose()

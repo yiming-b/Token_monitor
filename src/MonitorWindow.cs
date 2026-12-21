@@ -9,15 +9,14 @@ using static TokenMonitor.UI;
 
 namespace TokenMonitor;
 
-sealed class MonitorWindow : Window
+sealed partial class MonitorWindow : Window
 {
     readonly Settings settings;
     readonly Border header;
     readonly StackPanel title, actions;
     readonly TextBlock heading;
     readonly DockPanel footer;
-    readonly Button add, schedule;
-    readonly TextBlock addLabel = Text("  Add", 13, Navy, true);
+    readonly Button schedule;
     bool Tiny => settings.Compact && cards.Columns == 1;
     bool Narrow => settings.Compact && cards.Columns < 3;
     public bool TrayMode { get; set; }
@@ -26,7 +25,7 @@ sealed class MonitorWindow : Window
     readonly TextBlock snapshotTime = Text("", 12, Ink, true);
     readonly TextBlock snapshotLabel = Text("Snapshot", 12, Muted);
     readonly StackPanel snapshot = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    readonly Button pin, refresh, view, palette;
+    readonly Button pin, refresh, view;
     readonly CardPanel cards = new();
     readonly ScrollViewer scroll;
     internal Popup? ThemePicker { get; private set; }
@@ -93,9 +92,12 @@ sealed class MonitorWindow : Window
             Top = bounds.Top + 24;
         }
         var root = new StackPanel();
-        var panel = Box(root, Paper, 15, new Thickness());
-        panel.Margin = new Thickness(10);
-        panel.Effect = new DropShadowEffect { ShadowDepth = 2, BlurRadius = 14, Opacity = .23 };
+        var panel = Box(root, Paper, 24, new Thickness());
+        panel.Background = Themes.PanelGlass;
+        panel.BorderBrush = Themes.Rim;
+        panel.BorderThickness = new Thickness(1);
+        panel.Margin = new Thickness(9);
+        panel.Effect = new DropShadowEffect { ShadowDepth = 2, BlurRadius = 16, Opacity = .16 };
         Content = panel;
 
         pin = Icon("\uE718", "Keep on top", () =>
@@ -103,26 +105,25 @@ sealed class MonitorWindow : Window
             settings.Pinned = Topmost = !Topmost;
             SetPin();
             Save();
-        }, White);
+        }, Ink);
         SetPin();
-        add = Button(Row(Glyph("\uE710", 12, Navy), addLabel), "Add account", () => Edit(null));
-        add.Background = Color(Mark);
-        add.Padding = new Thickness(8, 5, 8, 5);
-        add.Margin = new Thickness(0, 1, 6, 1);
-        view = Icon("", "Switch view", () => SetCompact(!settings.Compact), White);
-        palette = Icon("\uE790", "Window theme", ShowThemes, White);
-        actions = Row(add, view, palette, pin, Icon("\uE8BB", "Hide panel", Hide, White));
-        heading = Text(Title, 15, White, true);
-        title = Row(Logo(), heading);
-        header = Box(Pair(title, actions), Navy, 0, new Thickness(14, 9, 8, 9));
-        header.CornerRadius = new CornerRadius(15, 15, 0, 0);
+        var logo = Logo();
+        logo.Margin = new Thickness(0);
+        menuButton = Button(logo, "Token Monitor menu", ShowMenu);
+        menuButton.Padding = new Thickness(0);
+        menuButton.Margin = new Thickness(0, 0, 6, 0);
+        view = Icon("", "Switch view", () => SetCompact(!settings.Compact), Ink);
+        actions = Row(view, pin, Icon("\uE8BB", "Hide panel", Hide, Ink));
+        heading = Text(Title, 15, Ink, true);
+        title = Row(menuButton, heading);
+        header = Box(Pair(title, actions), "#00000000", 0, new Thickness());
         header.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         };
         root.Children.Add(header);
         refresh = Icon("\uE72C", "Refresh now (F5)", RefreshNow, Blue);
-        refresh.Background = Color(Tint);
+        refresh.Background = Color("#24FFFFFF");
         refresh.Margin = new Thickness(0, 0, 3, 0);
         scroll = new ScrollViewer
         {
@@ -140,20 +141,7 @@ sealed class MonitorWindow : Window
         footer = Pair(Row(status, snapshot), Row(refresh, schedule));
         footer.Margin = new Thickness(16, 1, 6, 10);
         root.Children.Add(footer);
-        var feedback = Text("If you have any suggestion or advice, please email yiming.bian1217@gmail.com", 11, Muted);
-        feedback.TextWrapping = TextWrapping.Wrap;
-        feedback.TextAlignment = TextAlignment.Center;
-        feedback.Margin = new Thickness(8, 0, 8, 10);
-        feedback.Visibility = Visibility.Collapsed;
-        root.Children.Add(feedback);
-        var fade = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
-        fade.Tick += (_, _) => { fade.Stop(); feedback.Visibility = Visibility.Collapsed; };
-        IsVisibleChanged += (_, _) =>
-        {
-            fade.Stop();
-            feedback.Visibility = IsVisible ? Visibility.Visible : Visibility.Collapsed;
-            if (IsVisible) fade.Start();
-        };
+        SetupBanner();
         UpdateRate();
         Rebuild();
 
@@ -162,7 +150,8 @@ sealed class MonitorWindow : Window
             if (e.Key == Key.F5) RefreshNow();
             if (e.Key == Key.Escape)
             {
-                if (ThemePicker?.IsOpen == true) ThemePicker.IsOpen = false;
+                if (MenuPopup?.IsOpen == true) MenuPopup.IsOpen = false;
+                else if (ThemePicker?.IsOpen == true) ThemePicker.IsOpen = false;
                 else if (Mouse.Captured != null) Drag.Cancel();
                 else Hide();
             }
@@ -186,6 +175,8 @@ sealed class MonitorWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            hideBanner.Stop();
+            if (MenuPopup != null) MenuPopup.IsOpen = false;
             if (ThemePicker != null) ThemePicker.IsOpen = false;
             Drag.Cancel();
             timer.Stop();
@@ -212,12 +203,13 @@ sealed class MonitorWindow : Window
     void ShowThemes()
     {
         if (ThemePicker?.IsOpen == true) { ThemePicker.IsOpen = false; return; }
-        ThemePicker = Themes.Picker(palette, settings.Theme, theme =>
+        ThemePicker = Themes.Picker(menuButton, settings.Theme, theme =>
         {
             settings.Theme = theme;
             Themes.Apply(theme);
             Save();
         });
+        ThemePicker.Closed += (_, _) => { if (IsVisible) hideBanner.Start(); };
         ThemePicker.IsOpen = true;
     }
 
@@ -227,14 +219,14 @@ sealed class MonitorWindow : Window
         settings.Compact = compact;
         cards.SetView(compact);
         Width = compact ? 36 + 122 * cards.Columns : 404;
-        title.Visibility = Tiny ? Visibility.Collapsed : Visibility.Visible;
         heading.Visibility = Narrow ? Visibility.Collapsed : Visibility.Visible;
-        addLabel.Visibility = rate.Visibility = Tiny ? Visibility.Collapsed : Visibility.Visible;
-        add.Padding = Tiny ? new Thickness(6) : new Thickness(8, 5, 8, 5);
-        add.Margin = new Thickness(0, 1, Tiny ? 2 : 6, 1);
-        foreach (var action in actions.Children.OfType<Button>().Skip(1))
+        rate.Visibility = Tiny ? Visibility.Collapsed : Visibility.Visible;
+        menuButton.Width = menuButton.Height = Tiny ? 25 : 30;
+        var logo = (Image)menuButton.Content;
+        logo.Width = logo.Height = Tiny ? 23 : 28;
+        foreach (var action in actions.Children.OfType<Button>())
             action.Width = action.Height = Tiny ? 25 : 30;
-        header.Padding = Tiny ? new Thickness(4, 4, 6, 4) : new Thickness(14, compact ? 2 : 9, 8, compact ? 2 : 9);
+        header.Padding = Tiny ? new Thickness(9, 6, 7, 0) : new Thickness(14, compact ? 6 : 9, 10, 0);
         snapshotLabel.Visibility = Narrow ? Visibility.Collapsed : Visibility.Visible;
         snapshotTime.Margin = new Thickness(Narrow ? 0 : 6, 0, 0, 0);
         schedule.Padding = Tiny ? new Thickness(7) : new Thickness(10, 7, 10, 7);
@@ -242,7 +234,7 @@ sealed class MonitorWindow : Window
         status.TextTrimming = TextTrimming.CharacterEllipsis;
         status.MaxWidth = Tiny ? 52 : Narrow ? 92 : 170;
         UpdateSnapshot();
-        view.Content = Glyph(compact ? "\uE8FD" : "\uE80A", 15, White);
+        view.Content = Glyph(compact ? "\uE8FD" : "\uE80A", 15, Ink);
         var tip = compact ? "Detailed view" : "Compact view";
         view.ToolTip = tip;
         AutomationProperties.SetName(view, tip);
@@ -252,7 +244,7 @@ sealed class MonitorWindow : Window
 
     void SetPin()
     {
-        pin.Background = Color(Topmost ? "#3FFFFFFF" : "#00000000");
+        pin.Background = Color(Topmost ? "#396D90AF" : "#00000000");
         pin.ToolTip = Topmost ? "Unpin window" : "Keep on top";
     }
 

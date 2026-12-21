@@ -30,9 +30,9 @@ sealed class UsageCard : Border
     public UsageCard(Account account, Action edit)
     {
         this.account = account;
-        CornerRadius = new CornerRadius(12);
-        Background = Color(Surface);
-        BorderBrush = Color(Edge);
+        CornerRadius = new CornerRadius(19);
+        Background = Themes.CardGlass;
+        BorderBrush = Themes.Rim;
         BorderThickness = new Thickness(1);
 
         badge = Avatar.Badge(account.Source, account.Photo);
@@ -165,7 +165,7 @@ sealed class UsageCard : Border
             if (count > 0) message = null;
             else if (error != null) message = launcher == null ? "Unavailable" : "No reading";
         }
-        BorderBrush = Color(compact && error != null ? Alert : Edge);
+        BorderBrush = compact && error != null ? Color(Alert) : Themes.Rim;
         note.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
         note.Foreground = Color(error == null || (launcher != null && count == 0) ? Muted : Alert);
         note.Text = message ?? "";
@@ -203,11 +203,11 @@ sealed class UsageCard : Border
             bool expired = quota.Expired(now);
             fraction = expired ? 0 : quota.Remaining / 100;
             bar.Width = track.ActualWidth * fraction;
-            bar.Background = Color(fraction <= .1 ? "#D95641" : fraction <= .25 ? "#DF931A" : accent);
+            bar.Background = Color(fraction <= .1 ? "#C47169" : fraction <= .25 ? "#BC8D50" : accent);
             value.Text = expired ? "—" : quota.Display;
             value.Foreground = Color(!expired && quota.Remaining <= 10 ? Alert : Ink);
             reset.ToolTip = quota.Reset?.ToLocalTime().ToString("f");
-            reset.Text = expired ? "Reset · refresh to check" :
+            reset.Text = expired ? "Waiting for new limit" :
                 quota.Reset is { } time ? "Resets in " + Until(time - now) : "Reset unknown";
         }
 

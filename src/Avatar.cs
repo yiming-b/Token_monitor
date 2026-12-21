@@ -32,7 +32,7 @@ static class Avatar
         };
         if (!custom && logo != null)
             image = new BitmapImage(new Uri($"pack://application:,,,/TokenMonitor;component/Assets/{logo}.png"));
-        var badge = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(8) };
+        var badge = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(11) };
         if (image == null)
         {
             var glyph = Glyph("\uE8A5", 19, Blue);

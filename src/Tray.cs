@@ -29,10 +29,13 @@ sealed class Tray : IDisposable
         menu.Items.Add("Show Token Monitor", null, (_, _) => Show());
         menu.Items.Add("Refresh now", null, (_, _) => panel.RefreshNow());
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit Token Monitor", null, (_, _) => {
+        void Exit()
+        {
             panel.TrayMode = false;
             quit();
-        });
+        }
+        panel.ExitRequested += Exit;
+        menu.Items.Add("Quit Token Monitor", null, (_, _) => Exit());
         icon = new Forms.NotifyIcon { Text = "Token Monitor", Icon = image, ContextMenuStrip = menu, Visible = true };
         icon.MouseClick += (_, e) =>
         {
@@ -46,10 +49,17 @@ sealed class Tray : IDisposable
         dismiss.Tick += (_, _) =>
         {
             dismiss.Stop();
-            if (!panel.Topmost && !panel.IsActive && !HasDialog && panel.ThemePicker?.IsOpen != true)
+            if (!panel.Topmost && !panel.IsActive && !HasDialog && !panel.MenuOpen)
                 panel.Hide();
         };
-        panel.SizeChanged += (_, _) => { if (arranged) Position(); };
+        bool bannerWasVisible = panel.BannerVisible;
+        panel.SizeChanged += (_, e) =>
+        {
+            if (arranged) Position();
+            else if (panel.IsVisible && bannerWasVisible != panel.BannerVisible && e.PreviousSize.Height > 0)
+                panel.Top = Math.Max(anchor.Top, panel.Top + e.PreviousSize.Height - e.NewSize.Height);
+            bannerWasVisible = panel.BannerVisible;
+        };
         panel.LocationChanged += (_, _) =>
         {
             if (panel.IsVisible && System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed)

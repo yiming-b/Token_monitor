@@ -15,6 +15,17 @@ static class Themes
     // Brushes are shared across the window and dialogs. Updating their colors
     // also updates already-rendered meters without restarting any readers.
     public static readonly Dictionary<string, SolidColorBrush> Brushes = new();
+    internal static readonly LinearGradientBrush PanelGlass = Layer();
+    internal static readonly LinearGradientBrush CardGlass = Layer();
+    internal static readonly LinearGradientBrush Rim = Layer();
+    static LinearGradientBrush Layer() => new(System.Windows.Media.Colors.Transparent,
+        System.Windows.Media.Colors.Transparent, new Point(0, 0), new Point(0.86, 1));
+
+    static void Glass(LinearGradientBrush layer, string start, string end)
+    {
+        layer.GradientStops[0].Color = (System.Windows.Media.Color)ColorConverter.ConvertFromString(start);
+        layer.GradientStops[1].Color = (System.Windows.Media.Color)ColorConverter.ConvertFromString(end);
+    }
     static readonly Dictionary<WindowTheme, Dictionary<string, string>> Palettes = new()
     {
         [WindowTheme.Light] = new()
@@ -23,16 +34,16 @@ static class Themes
             [Mark] = "#64E3C1",
             [Paper] = "#F3F6FA",
             [Surface] = "#FFFFFF",
-            [Ink] = "#192A42",
-            [Muted] = "#566A82",
+            [Ink] = "#243144",
+            [Muted] = "#556579",
             [Edge] = "#DEE5EF",
-            [UI.Track] = "#E8EDF4",
-            [Blue] = "#2457A6",
-            [Tint] = "#E2EAF8",
+            [UI.Track] = "#192D4059",
+            [Blue] = "#435F88",
+            [Tint] = "#E1E9F3",
             [Primary] = "#2457A6",
             [Alert] = "#AC481D",
-            [ShortBar] = "#0E9C83",
-            [LongBar] = "#5770DB"
+            [ShortBar] = "#509181",
+            [LongBar] = "#778BB4"
         },
         [WindowTheme.Midnight] = new()
         {
@@ -48,8 +59,8 @@ static class Themes
             [Tint] = "#323F60",
             [Primary] = "#435BB0",
             [Alert] = "#FFAB91",
-            [ShortBar] = "#5ADBD0",
-            [LongBar] = "#AC9DFF"
+            [ShortBar] = "#87BFAF",
+            [LongBar] = "#9BAED5"
         },
         [WindowTheme.Forest] = new()
         {
@@ -65,8 +76,8 @@ static class Themes
             [Tint] = "#D3E8DA",
             [Primary] = "#186153",
             [Alert] = "#A23F20",
-            [ShortBar] = "#48984F",
-            [LongBar] = "#137F86"
+            [ShortBar] = "#619171",
+            [LongBar] = "#59888D"
         },
         [WindowTheme.Plum] = new()
         {
@@ -82,8 +93,8 @@ static class Themes
             [Tint] = "#EDDCF1",
             [Primary] = "#80418B",
             [Alert] = "#A43935",
-            [ShortBar] = "#B65588",
-            [LongBar] = "#8155C7"
+            [ShortBar] = "#A2708B",
+            [LongBar] = "#8976A5"
         }
     };
 
@@ -91,6 +102,18 @@ static class Themes
 
     public static void Apply(WindowTheme theme)
     {
+        // Reuse each brush so a palette change updates open cards immediately.
+        var (top, bottom, face, baseColor) = theme switch
+        {
+            WindowTheme.Midnight => ("#F12B3444", "#E31B2230", "#B5444F63", "#85313D52"),
+            WindowTheme.Forest => ("#F1E9F3EB", "#E0BDD2C8", "#EDFBFFFB", "#9BE8F5EF"),
+            WindowTheme.Plum => ("#F1F7F0F6", "#E0D6C8DB", "#EDFFFCFF", "#9BF6EEFA"),
+            _ => ("#F1F1F6FA", "#E0C4D0E0", "#EDFFFFFF", "#A0F3F7FD")
+        };
+        Glass(PanelGlass, top, bottom);
+        Glass(CardGlass, face, baseColor);
+        if (theme == WindowTheme.Midnight) Glass(Rim, "#4DFFFFFF", "#13FFFFFF");
+        else Glass(Rim, "#F8FFFFFF", "#70FFFFFF");
         foreach (var (key, hex) in Palettes[theme])
         {
             if (!Brushes.TryGetValue(key, out var brush)) Brushes[key] = brush = new SolidColorBrush();
@@ -105,7 +128,7 @@ static class Themes
             PlacementTarget = anchor,
             Placement = PlacementMode.Bottom,
             VerticalOffset = 2,
-            HorizontalOffset = -86,
+            HorizontalOffset = -10,
             StaysOpen = false,
             AllowsTransparency = true
         };
