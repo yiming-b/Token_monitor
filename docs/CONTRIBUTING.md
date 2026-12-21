@@ -15,7 +15,7 @@ cd Token_monitor
 git switch -c my-widget-change
 ```
 
-For a fork, substitute your fork’s URL in the clone command. The [build instructions](../README.md#build-and-test) list the SDKs. Quit the installed copy before trying another build interactively. Both builds use the same local preferences by default. You can use the simulated tests below without opening a personal profile.
+For a fork, substitute your fork’s URL in the clone command. The [build instructions](REFERENCE.md#build-and-test) list the SDKs. Quit the installed copy before trying another build interactively. Both builds use the same local preferences by default. You can use the simulated tests below without opening a personal profile.
 
 ## Copy this prompt to start
 
@@ -39,7 +39,7 @@ Keep changes local unless I explicitly ask you to publish them.
 ```text
 Add a theme named Mist on Windows and macOS. Use a cool blue-gray background,
 pale cards, dark slate labels, and two clearly distinct muted bars. Show it
-under the icon menu’s Theme item. Reuse the existing theme preference.
+under Settings → Theme. Reuse the existing theme preference.
 Check that an older settings file still opens, existing cards repaint immediately,
 the choice survives reopening, and the one-account compact view still fits.
 Show the detailed and compact previews using fictional accounts.
@@ -74,6 +74,7 @@ advance the last successful timestamp. Explain the cause before applying the fix
 | --- | --- | --- |
 | Startup, tray and exit | [App.xaml.cs](../src/App.xaml.cs), [Tray.cs](../src/Tray.cs) | [Main.swift](../macos/Main.swift), [StatusController.swift](../macos/StatusController.swift) |
 | Banner, menu and refresh schedule | [MonitorWindow.cs](../src/MonitorWindow.cs), [MonitorMenu.cs](../src/MonitorMenu.cs) | [Window.swift](../macos/Window.swift), [Monitor.swift](../macos/Monitor.swift) |
+| Settings and feedback | [Editor.cs](../src/Editor.cs) | [WidgetSettings.swift](../macos/WidgetSettings.swift) |
 | Cards, colors and spacing | [UsageCard.cs](../src/UsageCard.cs), [Themes.cs](../src/Themes.cs), [CardPanel.cs](../src/CardPanel.cs) | [Monitor.swift](../macos/Monitor.swift), [Window.swift](../macos/Window.swift) |
 | Account setup | [AccountEditor.cs](../src/AccountEditor.cs), [Avatar.cs](../src/Avatar.cs) | [Editor.swift](../macos/Editor.swift), [Tools.swift](../macos/Tools.swift) |
 | Preferences, windows and percentages | [Model.cs](../src/Model.cs) | [Usage.swift](../macos/Usage.swift), [Monitor.swift](../macos/Monitor.swift) |
