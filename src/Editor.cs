@@ -12,7 +12,6 @@ sealed partial class Editor : Window
     Button? removeButton;
     DockPanel? footer;
     public Account? Result { get; private set; }
-    public int? Seconds { get; private set; }
 
     public Editor(Window owner, string title)
     {
@@ -20,7 +19,7 @@ sealed partial class Editor : Window
         Title = title;
         Background = Color(Paper);
         Foreground = Color(Ink);
-        Width = 416;
+        Width = 444;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Height;
@@ -76,8 +75,113 @@ sealed partial class Editor : Window
         error.Visibility = Visibility.Visible;
     }
 
-    public bool RefreshRate(int? interval)
+    public void Feedback(Action openIssues)
     {
+        PrepareWindow();
+        const string email = "yiming.bian1217@gmail.com";
+        body.Children.Add(Text("Have a suggestion or found a bug?", 18, Ink, true));
+        body.Children.Add(Hint("Send an email to"));
+        var address = new TextBox
+        {
+            IsReadOnly = true, Text = email, Background = Color(Surface), Foreground = Color(Ink),
+            Padding = new Thickness(8), BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center
+        };
+        var copy = Button("Copy email", "Copy email", () => { });
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(email); copy.Content = "Copied"; }
+            catch (System.Runtime.InteropServices.COMException) { address.Focus(); address.SelectAll(); }
+        };
+        body.Children.Add(Pair(address, copy));
+        var hint = Hint("Or leave a comment on a GitHub issue or open a new one. GitHub comments are public.");
+        hint.Margin = new Thickness(0, 18, 0, 12);
+        body.Children.Add(hint);
+        var done = Button("Done", "Done", Close);
+        done.IsCancel = true;
+        done.IsDefault = true;
+        done.Background = Color(Primary);
+        done.Foreground = Color(White);
+        var github = Button("Open GitHub Issues", "Open GitHub Issues", openIssues);
+        github.HorizontalAlignment = HorizontalAlignment.Left;
+        body.Children.Add(Pair(github, done));
+        ShowDialog();
+    }
+
+    void PrepareWindow()
+    {
+        Content = null;
+        MaxHeight = SystemParameters.WorkArea.Height - 32;
+        Content = new ScrollViewer
+        {
+            Content = body, Background = Background,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+    }
+
+    public bool Configure(Settings settings)
+    {
+        PrepareWindow();
+        var interval = settings.Seconds;
+        body.Children.Add(Text("Appearance", 17, Ink, true));
+        var theme = new ComboBox { ItemsSource = Enum.GetValues<WindowTheme>(), SelectedItem = settings.Theme };
+        var colors = new ComboBox
+        {
+            ItemsSource = new[] { "Match theme", "Ocean", "Meadow", "Berry" },
+            SelectedIndex = (int)settings.MeterColors
+        };
+        void Option(string name, Control input, UIElement? accessory = null)
+        {
+            var label = Text(name, 14, Ink);
+            label.Width = 144;
+            input.Width = accessory == null ? 226 : 146;
+            input.Padding = new Thickness(7, 5, 7, 5);
+            System.Windows.Automation.AutomationProperties.SetName(input, name);
+            var field = Row(label, input);
+            if (accessory != null) field.Children.Add(accessory);
+            field.Margin = new Thickness(0, 12, 0, 0);
+            body.Children.Add(field);
+        }
+        Option("Theme", theme);
+        var shortBar = new Border { Width = 30, Height = 8, Margin = new Thickness(9, 0, 0, 0), CornerRadius = new(4) };
+        var longBar = new Border { Width = 30, Height = 8, Margin = new Thickness(8, 0, 0, 0), CornerRadius = new(4) };
+        Option("Meter colors", colors, Row(shortBar, longBar));
+        void Swatches()
+        {
+            var pair = Themes.MeterPalette((WindowTheme)theme.SelectedItem, (MeterColors)colors.SelectedIndex);
+            shortBar.Background = Color(pair.Short);
+            longBar.Background = Color(pair.Long);
+        }
+        theme.SelectionChanged += (_, _) => Swatches();
+        colors.SelectionChanged += (_, _) => Swatches();
+        Swatches();
+        var transparency = new Slider
+        {
+            Minimum = 0, Maximum = 60, Value = settings.Transparency, TickFrequency = 5, IsSnapToTickEnabled = true
+        };
+        var amount = Text($"{settings.Transparency}%", 14, Ink, true);
+        amount.Width = 76;
+        amount.TextAlignment = TextAlignment.Right;
+        transparency.ValueChanged += (_, _) => amount.Text = $"{transparency.Value:0}%";
+        Option("Transparency", transparency, amount);
+        var always = new CheckBox
+        {
+            Content = "Always show the banner and refresh controls",
+            Foreground = Color(Ink), IsChecked = settings.AlwaysShowControls, Margin = new Thickness(0, 16, 0, 4)
+        };
+        body.Children.Add(always);
+        var reset = Button("Reset appearance", "Reset appearance", () =>
+        {
+            theme.SelectedItem = WindowTheme.Light;
+            colors.SelectedIndex = 0;
+            transparency.Value = 15;
+            always.IsChecked = false;
+        });
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Padding = new Thickness(0, 7, 0, 7);
+        body.Children.Add(reset);
+        body.Children.Add(new Border { Background = Color(Edge), Height = 1, Margin = new Thickness(0, 10, 0, 14) });
+        body.Children.Add(Text("Refresh", 17, Ink, true));
         var manual = new RadioButton
         {
             Content = "Manual only",
@@ -106,12 +210,17 @@ sealed partial class Editor : Window
         body.Children.Add(Text("Choose an interval from 1 second to 1 hour.", 13, Muted));
         save.Click += (_, _) =>
         {
-            Seconds = null;
+            int? seconds = null;
             if (auto.IsChecked == true)
             {
-                Seconds = Settings.Interval(value.Text, unit.SelectedIndex == 1);
-                if (Seconds == null) { Warn("Enter 1–3600 whole seconds or 1–60 whole minutes."); return; }
+                seconds = Settings.Interval(value.Text, unit.SelectedIndex == 1);
+                if (seconds == null) { Warn("Enter 1–3600 whole seconds or 1–60 whole minutes."); return; }
             }
+            settings.Seconds = seconds;
+            settings.Theme = (WindowTheme)theme.SelectedItem;
+            settings.MeterColors = (MeterColors)colors.SelectedIndex;
+            settings.Transparency = (int)transparency.Value;
+            settings.AlwaysShowControls = always.IsChecked == true;
             DialogResult = true;
         };
         Finish();

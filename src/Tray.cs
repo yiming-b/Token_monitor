@@ -57,7 +57,8 @@ sealed class Tray : IDisposable
         {
             if (arranged) Position();
             else if (panel.IsVisible && bannerWasVisible != panel.BannerVisible && e.PreviousSize.Height > 0)
-                panel.Top = Math.Max(anchor.Top, panel.Top + e.PreviousSize.Height - e.NewSize.Height);
+                panel.Top = Math.Max(anchor.Top, panel.Top + e.PreviousSize.Height - e.NewSize.Height
+                    + (panel.BannerVisible ? panel.FooterHeight : -panel.FooterHeight));
             bannerWasVisible = panel.BannerVisible;
         };
         panel.LocationChanged += (_, _) =>
@@ -94,7 +95,8 @@ sealed class Tray : IDisposable
     void Position()
     {
         panel.Left = Math.Max(anchor.Left, anchor.Right - panel.Width);
-        panel.Top = Math.Max(anchor.Top, anchor.Bottom - panel.ActualHeight);
+        // Reserve room for the hidden footer so hovering keeps the cards under the pointer.
+        panel.Top = Math.Max(anchor.Top, anchor.Bottom - panel.ActualHeight - (panel.FooterVisible ? 0 : panel.FooterHeight));
     }
 
     public void Dispose()

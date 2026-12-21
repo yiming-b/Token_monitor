@@ -65,6 +65,10 @@ static class Tests
             sample.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1", path));
             sample.Accounts[0] = sample.Accounts[0] with { Name = "Research" };
             var config = Path.Combine(path, "monitor.json");
+            File.WriteAllText(config, """{"Theme":"Forest","Accounts":[]}""");
+            var previous = Settings.Load(config);
+            Check(previous.Theme == WindowTheme.Forest && previous.Transparency == 15 && !previous.AlwaysShowControls
+                && previous.MeterColors == MeterColors.Automatic, "older appearance preferences load with defaults");
             sample.Save(config);
             var saved = Settings.Load(config);
             Check(saved.Seconds == null && saved.Pinned && saved.Accounts.SequenceEqual(sample.Accounts),

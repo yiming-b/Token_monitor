@@ -22,18 +22,10 @@ sealed partial class Editor
         IReadOnlyDictionary<Account, string>? displayNames = null, string? detectedTier = null)
     {
         Width = 456;
-        MaxHeight = SystemParameters.WorkArea.Height - 32;
-        Content = null;
         using var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
         Closed += (_, _) => lifetime.Cancel();
-        Content = new ScrollViewer
-        {
-            Content = body,
-            Background = Background,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        };
+        PrepareWindow();
         var others = accounts.Where(a => a != original).ToList();
         string Display(Account a) => displayNames?.GetValueOrDefault(a) ?? a.Name;
         var add = original == null;
@@ -69,7 +61,6 @@ sealed partial class Editor
             var label = Text("Import from a file", 13, Muted, true);
             label.Margin = new Thickness(0, 14, 0, 4);
             body.Children.Add(label);
-            Choice(Source.Gemini, "Gemini", "Read usage from a JSON file.");
             Choice(Source.File, "Other provider", "Read usage from a JSON file.");
             var cancel = Button("Cancel", "Cancel", Close);
             cancel.IsCancel = true;

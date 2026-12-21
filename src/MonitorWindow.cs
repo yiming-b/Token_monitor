@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media.Effects;
@@ -28,7 +27,6 @@ sealed partial class MonitorWindow : Window
     readonly Button pin, refresh, view;
     readonly CardPanel cards = new();
     readonly ScrollViewer scroll;
-    internal Popup? ThemePicker { get; private set; }
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly List<Entry> entries = [];
     internal CardDrag Drag { get; }
@@ -71,7 +69,7 @@ sealed partial class MonitorWindow : Window
         this.lookupClaude = lookupClaude;
         this.settingsPath = settingsPath;
         this.settings = settings;
-        Themes.Apply(settings.Theme);
+        Themes.Apply(settings.Theme, settings.MeterColors, settings.Transparency);
         Title = "Token Monitor";
         Width = 404;
         SizeToContent = SizeToContent.Height;
@@ -139,6 +137,7 @@ sealed partial class MonitorWindow : Window
         snapshot.Children.Add(snapshotLabel);
         snapshot.Children.Add(snapshotTime);
         footer = Pair(Row(status, snapshot), Row(refresh, schedule));
+        footer.Height = 32;
         footer.Margin = new Thickness(16, 1, 6, 10);
         root.Children.Add(footer);
         SetupBanner();
@@ -151,7 +150,6 @@ sealed partial class MonitorWindow : Window
             if (e.Key == Key.Escape)
             {
                 if (MenuPopup?.IsOpen == true) MenuPopup.IsOpen = false;
-                else if (ThemePicker?.IsOpen == true) ThemePicker.IsOpen = false;
                 else if (Mouse.Captured != null) Drag.Cancel();
                 else Hide();
             }
@@ -177,7 +175,6 @@ sealed partial class MonitorWindow : Window
             closed = true;
             hideBanner.Stop();
             if (MenuPopup != null) MenuPopup.IsOpen = false;
-            if (ThemePicker != null) ThemePicker.IsOpen = false;
             Drag.Cancel();
             timer.Stop();
             foreach (var entry in entries) entry.Dispose();
@@ -199,19 +196,6 @@ sealed partial class MonitorWindow : Window
     }
 
     internal void RefreshNow() => _ = Refresh(true);
-
-    void ShowThemes()
-    {
-        if (ThemePicker?.IsOpen == true) { ThemePicker.IsOpen = false; return; }
-        ThemePicker = Themes.Picker(menuButton, settings.Theme, theme =>
-        {
-            settings.Theme = theme;
-            Themes.Apply(theme);
-            Save();
-        });
-        ThemePicker.Closed += (_, _) => { if (IsVisible) hideBanner.Start(); };
-        ThemePicker.IsOpen = true;
-    }
 
     internal void SetCompact(bool compact, bool save = true)
     {
@@ -325,9 +309,10 @@ sealed partial class MonitorWindow : Window
 
     void Schedule()
     {
-        var dialog = new Editor(this, "Refresh settings");
-        if (!dialog.RefreshRate(settings.Seconds)) return;
-        settings.Seconds = dialog.Seconds;
+        var dialog = new Editor(this, "Settings");
+        if (!dialog.Configure(settings)) return;
+        Themes.Apply(settings.Theme, settings.MeterColors, settings.Transparency);
+        if (IsMouseOver) RevealBanner(); else HideControls();
         UpdateRate();
         Save();
     }

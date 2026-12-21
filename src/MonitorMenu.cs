@@ -14,21 +14,23 @@ sealed partial class MonitorWindow
     readonly DispatcherTimer hideBanner = new() { Interval = TimeSpan.FromMilliseconds(220) };
     readonly Button menuButton;
     internal Popup? MenuPopup { get; private set; }
-    internal bool MenuOpen => MenuPopup?.IsOpen == true || ThemePicker?.IsOpen == true;
+    internal bool MenuOpen => MenuPopup?.IsOpen == true;
     internal bool BannerVisible => header.Visibility == Visibility.Visible;
+    internal bool FooterVisible => footer.Visibility == Visibility.Visible;
+    internal double FooterHeight => footer.Height + footer.Margin.Top + footer.Margin.Bottom;
     internal event Action? ExitRequested;
     bool checking;
 
     void SetupBanner()
     {
-        header.Visibility = Visibility.Collapsed;
+        HideControls();
         MouseEnter += (_, _) => RevealBanner();
         MouseLeave += (_, _) => hideBanner.Start();
         hideBanner.Tick += (_, _) =>
         {
             hideBanner.Stop();
             if (!IsMouseOver && !MenuOpen && Mouse.LeftButton != MouseButtonState.Pressed)
-                header.Visibility = Visibility.Collapsed;
+                HideControls();
             else if (!IsMouseOver && !MenuOpen) hideBanner.Start();
         };
         IsVisibleChanged += (_, _) =>
@@ -36,8 +38,7 @@ sealed partial class MonitorWindow
             if (IsVisible) return;
             hideBanner.Stop();
             if (MenuPopup != null) MenuPopup.IsOpen = false;
-            if (ThemePicker != null) ThemePicker.IsOpen = false;
-            header.Visibility = Visibility.Collapsed;
+            HideControls();
         };
         PreviewKeyDown += (_, e) =>
         {
@@ -52,10 +53,15 @@ sealed partial class MonitorWindow
         };
     }
 
+    void HideControls()
+    {
+        header.Visibility = footer.Visibility = settings.AlwaysShowControls ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     internal void RevealBanner()
     {
         hideBanner.Stop();
-        header.Visibility = Visibility.Visible;
+        header.Visibility = footer.Visibility = Visibility.Visible;
     }
 
     void ShowMenu()
@@ -84,14 +90,14 @@ sealed partial class MonitorWindow
             return button;
         }
         void Rule() => options.Children.Add(new Border { Background = Color(Edge), Height = 1, Margin = new Thickness(6, 4, 6, 4) });
-        var add = Item("\uE710", "Add account…", "Add account", () => Edit(null));
-        Item("\uE790", "Theme…", "Window theme", ShowThemes);
-        Item("\uE713", "Settings…", "Settings", Schedule);
+        var add = Item("\uE710", "Add account", "Add account", () => Edit(null));
+        Item("\uE713", "Settings", "Settings", Schedule);
         Rule();
-        Item("\uE895", checking ? "Checking for updates…" : "Check for updates…", "Check for updates",
+        Item("\uE895", checking ? "Checking for updates" : "Check for updates", "Check for updates",
             () => _ = CheckUpdates()).IsEnabled = !checking;
-        Item("\uE715", "Send feedback…", "Send feedback", () => OpenLink(
-            "mailto:yiming.bian1217@gmail.com?subject=Token%20Monitor%20feedback", "Email feedback to yiming.bian1217@gmail.com."));
+        Item("\uE715", "Send feedback", "Send feedback", () =>
+            new Editor(this, "Send feedback").Feedback(() => OpenLink(
+                "https://github.com/yiming-b/Token_monitor/issues", "Visit github.com/yiming-b/Token_monitor/issues.")));
         Rule();
         Item("\uE7E8", "Exit Token Monitor", "Exit Token Monitor", () => ExitRequested?.Invoke());
         KeyboardNavigation.SetTabNavigation(frame, KeyboardNavigationMode.Cycle);

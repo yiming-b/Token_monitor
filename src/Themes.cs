@@ -1,14 +1,12 @@
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using static TokenMonitor.UI;
 
 namespace TokenMonitor;
 
 enum WindowTheme { Light, Midnight, Forest, Plum }
+
+enum MeterColors { Automatic, Ocean, Meadow, Berry }
 
 static class Themes
 {
@@ -100,7 +98,19 @@ static class Themes
 
     static Themes() => Apply(WindowTheme.Light);
 
-    public static void Apply(WindowTheme theme)
+    public static (string Short, string Long) MeterPalette(WindowTheme theme, MeterColors colors)
+    {
+        bool dark = theme == WindowTheme.Midnight;
+        return colors switch
+        {
+            MeterColors.Ocean => dark ? ("#6CC5C9", "#91ADF4") : ("#21858D", "#5077BB"),
+            MeterColors.Meadow => dark ? ("#B1C88A", "#75C8AD") : ("#769148", "#34846B"),
+            MeterColors.Berry => dark ? ("#E4A2BA", "#B7A6EE") : ("#B65B83", "#8867BE"),
+            _ => (Palettes[theme][ShortBar], Palettes[theme][LongBar])
+        };
+    }
+
+    public static void Apply(WindowTheme theme, MeterColors colors = MeterColors.Automatic, int transparency = 15)
     {
         // Reuse each brush so a palette change updates open cards immediately.
         var (top, bottom, face, baseColor) = theme switch
@@ -110,72 +120,19 @@ static class Themes
             WindowTheme.Plum => ("#F1F7F0F6", "#E0D6C8DB", "#EDFFFCFF", "#9BF6EEFA"),
             _ => ("#F1F1F6FA", "#E0C4D0E0", "#EDFFFFFF", "#A0F3F7FD")
         };
-        Glass(PanelGlass, top, bottom);
+        // Keep glyphs, text and the foreground of each meter at full opacity.
+        Glass(PanelGlass, "#" + top[3..], "#" + bottom[3..]);
+        PanelGlass.Opacity = 1 - transparency / 100.0;
         Glass(CardGlass, face, baseColor);
+        CardGlass.Opacity = 1 - transparency / 180.0;
         if (theme == WindowTheme.Midnight) Glass(Rim, "#4DFFFFFF", "#13FFFFFF");
         else Glass(Rim, "#F8FFFFFF", "#70FFFFFF");
+        var meters = MeterPalette(theme, colors);
         foreach (var (key, hex) in Palettes[theme])
         {
             if (!Brushes.TryGetValue(key, out var brush)) Brushes[key] = brush = new SolidColorBrush();
-            brush.Color = (System.Windows.Media.Color)ColorConverter.ConvertFromString(hex);
+            var value = key switch { ShortBar => meters.Short, LongBar => meters.Long, _ => hex };
+            brush.Color = (System.Windows.Media.Color)ColorConverter.ConvertFromString(value);
         }
-    }
-
-    public static Popup Picker(Button anchor, WindowTheme current, Action<WindowTheme> select)
-    {
-        var popup = new Popup
-        {
-            PlacementTarget = anchor,
-            Placement = PlacementMode.Bottom,
-            VerticalOffset = 2,
-            HorizontalOffset = -10,
-            StaysOpen = false,
-            AllowsTransparency = true
-        };
-        var options = new StackPanel { Width = 172 };
-        var heading = Text("Window theme", 13, Muted, true);
-        heading.Margin = new Thickness(9, 5, 0, 6);
-        options.Children.Add(heading);
-        Button? active = null;
-        foreach (var (theme, colors) in Palettes)
-        {
-            var swatch = Box(new Border
-            {
-                Background = Color(colors[Mark]),
-                Width = 10,
-                Height = 10,
-                CornerRadius = new CornerRadius(5)
-            }, colors[Navy], 6, new Thickness(6));
-            var name = Text(theme.ToString(), 14, Ink, theme == current);
-            name.Width = 87;
-            name.Margin = new Thickness(10, 0, 8, 0);
-            var check = Glyph("\uE73E", 14, Blue);
-            check.Opacity = current == theme ? 1 : 0;
-            var option = Button(Row(swatch, name, check), theme.ToString(), () =>
-            {
-                popup.IsOpen = false;
-                select(theme);
-            });
-            option.Margin = new Thickness(0, 1, 0, 1);
-            if (theme == current)
-            {
-                active = option;
-                option.Background = Color(Tint);
-            }
-            options.Children.Add(option);
-        }
-        var frame = Box(options, Surface, 12, new Thickness(7));
-        frame.Margin = new Thickness(8);
-        frame.BorderThickness = new Thickness(1);
-        frame.BorderBrush = Color(Edge);
-        frame.Effect = new DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Opacity = .23 };
-        frame.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) { popup.IsOpen = false; e.Handled = true; }
-        };
-        KeyboardNavigation.SetTabNavigation(frame, KeyboardNavigationMode.Cycle);
-        popup.Child = frame;
-        popup.Opened += (_, _) => active?.Focus();
-        return popup;
     }
 }

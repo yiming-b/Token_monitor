@@ -28,10 +28,19 @@ static class Smoke
                 throw new Exception("Unexpected banner action or feedback footer");
             Click(window, "Token Monitor menu");
             var labels = Find<Button>(window.MenuPopup!.Child).Select(b => b.ToolTip as string);
-            if (!labels.SequenceEqual(new[] { "Add account", "Window theme", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" }))
+            if (!labels.SequenceEqual(new[] { "Add account", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" })
+                || Find<TextBlock>(window.MenuPopup.Child).Any(t => t.Text.EndsWith('…') || t.Text.EndsWith("...")))
                 throw new Exception("Missing icon menu item");
             PreviewControl((FrameworkElement)window.MenuPopup.Child, "icon-menu");
             window.MenuPopup.IsOpen = false;
+            WithDialog(window, "Send feedback", dialog =>
+            {
+                Preview(dialog, "feedback");
+                if (Find<TextBox>(dialog).Single().Text != "yiming.bian1217@gmail.com" ||
+                    !Find<Button>(dialog).Any(b => Equals(b.ToolTip, "Open GitHub Issues")))
+                    throw new Exception("Missing feedback options");
+                Click(dialog, "Done");
+            });
             Console.WriteLine("PASS icon menu commands and clean footer");
             TestPhoto(window, folder);
             Write(24);
@@ -45,6 +54,7 @@ static class Smoke
             Wait(() => HasText(window, "Changed") && HasText(window, "76%"));
             WithDialog(window, "Settings", dialog =>
             {
+                Preview(dialog, "settings");
                 Find<RadioButton>(dialog).Last().IsChecked = true;
                 var value = Find<TextBox>(dialog).First();
                 value.Text = "3601";
@@ -75,9 +85,9 @@ static class Smoke
                 Preview(dialog, "codex");
                 Click(dialog, "Back to providers");
                 dialog.UpdateLayout();
-                Click(dialog, "Gemini");
+                if (HasText(dialog, "Gemini")) throw new Exception("Untested provider offered");
+                Click(dialog, "Other provider");
                 dialog.UpdateLayout();
-                Preview(dialog, "gemini");
                 Click(dialog, "Save changes");
                 if (!dialog.IsVisible) throw new Exception("Empty file path accepted");
                 Click(dialog, "Cancel");
@@ -153,12 +163,12 @@ static class Smoke
         window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
             { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
         window.UpdateLayout();
-        if (!window.BannerVisible) throw new Exception("Banner did not appear");
+        if (!window.BannerVisible || !window.FooterVisible) throw new Exception("Both bars should appear");
         if (!window.IsMouseOver)
         {
             window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
                 { RoutedEvent = System.Windows.Input.Mouse.MouseLeaveEvent });
-            Wait(() => !window.BannerVisible);
+            Wait(() => !window.BannerVisible && !window.FooterVisible);
         }
         window.Close();
         if (window.IsVisible) throw new Exception("Expected close to hide");
@@ -209,13 +219,29 @@ static class Smoke
         Drag(3, 0);
         if (!settings.Accounts.SequenceEqual(initial)) throw new Exception("Tile order failed to restore");
         var beforeTheme = Themes.CardGlass.GradientStops[0].Color;
-        Click(window, "Window theme");
-        var choices = window.ThemePicker?.Child ?? throw new Exception("Missing theme picker");
-        Find<Button>(choices).Single(b => Equals(b.ToolTip, "Midnight"))
-            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WithDialog(window, "Settings", dialog =>
+        {
+            var fields = Find<ComboBox>(dialog).ToArray();
+            fields[0].SelectedItem = WindowTheme.Midnight;
+            fields[1].SelectedIndex = (int)MeterColors.Ocean;
+            Find<Slider>(dialog).Single().Value = 35;
+            Find<CheckBox>(dialog).Single().IsChecked = true;
+            Click(dialog, "Save changes");
+        });
         var persisted = Settings.Load(path);
-        if (!persisted.Compact || persisted.Theme != WindowTheme.Midnight || window.ThemePicker.IsOpen)
+        if (!persisted.Compact || persisted.Theme != WindowTheme.Midnight || persisted.Transparency != 35 ||
+            persisted.MeterColors != MeterColors.Ocean || !persisted.AlwaysShowControls || !window.FooterVisible ||
+            !window.BannerVisible || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001)
             throw new Exception("View or theme did not persist");
+        WithDialog(window, "Settings", dialog =>
+        {
+            Click(dialog, "Reset appearance");
+            if (Find<Slider>(dialog).Single().Value != 15) throw new Exception("Appearance reset failed");
+            Click(dialog, "Cancel");
+        });
+        if (settings.Theme != WindowTheme.Midnight || settings.Transparency != 35)
+            throw new Exception("Cancel changed preferences");
+        Console.WriteLine("PASS appearance persistence, both bars, reset and cancellation");
         if (cards[0].Background != Themes.CardGlass || beforeTheme == Themes.CardGlass.GradientStops[0].Color)
             throw new Exception("Theme did not repaint existing card");
         Click(window, "Detailed view");
@@ -358,7 +384,8 @@ static class Smoke
     {
         if (!Environment.GetCommandLineArgs().Contains("--preview")) return;
         root.UpdateLayout();
-        var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth + root.Margin.Left + root.Margin.Right),
+            (int)Math.Ceiling(root.ActualHeight + root.Margin.Top + root.Margin.Bottom), 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(root);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -400,7 +427,7 @@ static class Smoke
         {
             panel.RevealBanner();
             window.UpdateLayout();
-            if (tip is "Add account" or "Window theme" or "Settings" or "Exit Token Monitor")
+            if (tip is "Add account" or "Send feedback" or "Settings" or "Exit Token Monitor")
             {
                 Click(window, "Token Monitor menu");
                 root = panel.MenuPopup!.Child;

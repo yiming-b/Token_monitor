@@ -87,6 +87,9 @@ record Settings
     public bool Pinned { get; set; }
     public bool Compact { get; set; }
     public WindowTheme Theme { get; set; }
+    public MeterColors MeterColors { get; set; }
+    public int Transparency { get; set; } = 15;
+    public bool AlwaysShowControls { get; set; }
     public double? Left { get; set; }
     public double? Top { get; set; }
 
@@ -103,7 +106,8 @@ record Settings
     {
         if (!File.Exists(path)) return new();
         var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Options);
-        if (s == null || !Enum.IsDefined(s.Theme) || s.Seconds is < 1 or > 3600 || s.Accounts == null ||
+        if (s == null || !Enum.IsDefined(s.Theme) || !Enum.IsDefined(s.MeterColors) || s.Transparency is < 0 or > 60 ||
+            s.Seconds is < 1 or > 3600 || s.Accounts == null ||
             s.Accounts.Any(a => a == null || !Enum.IsDefined(a.Source) || string.IsNullOrWhiteSpace(a.Name)
                 || a.Path == null || (a.IsFile && a.Path.Length == 0)
                 || (a.Path.Length != 0 && !Path.IsPathFullyQualified(a.Path))) ||
