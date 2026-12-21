@@ -8,7 +8,11 @@ on:
         default: macos-15-intel
         options: [macos-15-intel, macos-26-intel, macos-26, macos-15]
   push:
-    paths: ['macos/**', 'src/Assets/**', 'src/TokenMonitor.ico', '.github/workflows/mac.yml']
+    branches: ['**']
+    paths: ['VERSION', 'macos/**', 'src/Assets/**', 'src/TokenMonitor.ico', '.github/workflows/mac.yml']
+concurrency:
+  group: mac-package-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -16,7 +20,7 @@ jobs:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Compile and package both architectures
@@ -25,7 +29,7 @@ jobs:
       - name: Extract, verify and test the packaged app
         run: bash macos/package.sh --test-only
         timeout-minutes: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-universal
           path: |

@@ -3,3 +3,4 @@
 *.png binary
 *.sh text eol=lf
 *.swift text eol=lf
+VERSION text eol=lf

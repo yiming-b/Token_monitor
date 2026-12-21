@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>TokenMonitor.ico</ApplicationIcon>
-    <Version>0.10.0</Version>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../VERSION').Trim())</Version>
     <AssemblyTitle>Token Monitor</AssemblyTitle>
     <Product>Token Monitor</Product>
   </PropertyGroup>

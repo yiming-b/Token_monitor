@@ -4,6 +4,7 @@ import Combine
 enum Theme: String, Codable, CaseIterable {
     case light = "Light", midnight = "Midnight", forest = "Forest", plum = "Plum"
     var dark: Bool { self != .light }
+    var secondaryText: Color { dark ? Color.white.opacity(0.80) : Color(red: 0.32, green: 0.38, blue: 0.46) }
     var palette: [Int] {
         switch self {
         case .light: return [0x253044, 0xe3e9f1, 0xffffff, 0x4b907f, 0x7889b7]
@@ -168,7 +169,7 @@ struct Tile: View {
             (value ?? 100) <= 25 ? Color(red: 0.76, green: 0.56, blue: 0.32) : theme[q.minutes >= 10080 ? 4 : 3]
         return VStack(spacing: compact ? 3 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(q.label(compact)).font(.system(size: compact ? 11 : 13, weight: .medium)).foregroundStyle(.secondary)
+                Text(q.label(compact)).font(.system(size: compact ? 11 : 13, weight: .medium)).foregroundStyle(theme.secondaryText)
                 Spacer(minLength: 1)
                 Text(value.map { "\(Int($0.rounded()))%" } ?? "—").font(.system(size: compact ? 14 : 20, weight: .semibold, design: .rounded)).monospacedDigit()
             }.lineLimit(1).minimumScaleFactor(0.75)
@@ -177,7 +178,7 @@ struct Tile: View {
                     Capsule().fill(color.gradient).frame(width: geo.size.width * CGFloat((value ?? 0)/100))
                 }
             }.frame(height: compact ? 4 : 7)
-            if !compact { Text(q.resetText(model.now)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+            if !compact { Text(q.resetText(model.now)).font(.caption).foregroundStyle(theme.secondaryText).frame(maxWidth: .infinity, alignment: .leading) }
         }
     }
     var body: some View {
@@ -186,12 +187,12 @@ struct Tile: View {
                 Avatar(account: account, size: compact ? 30 : 36)
                 if compact {
                     Spacer(minLength: 0)
-                    Text(tier).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(tier).font(.caption).foregroundStyle(theme.secondaryText).lineLimit(2).minimumScaleFactor(0.8)
                         .multilineTextAlignment(.trailing).opacity(hover ? 0 : 1)
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.name(account)).font(.headline).fixedSize(horizontal: false, vertical: true)
-                        Text(summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(summary).font(.caption).foregroundStyle(theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                     }.padding(.trailing, 20)
                     Spacer(minLength: 0)
                 }

@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=0.10.0
+version=$(cat VERSION)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must contain major.minor.patch" >&2; exit 1; }
 app="out/stage/Token Monitor.app"
 bin="$app/Contents/MacOS/TokenMonitor"
 res="$app/Contents/Resources"
@@ -43,6 +44,9 @@ tmp=$(mktemp -d)
 pkgutil --expand-full "$pkg" "$tmp/check"
 installed="$tmp/check/Payload/Token Monitor.app"
 codesign --verify --deep --strict "$installed"
+for key in CFBundleShortVersionString CFBundleVersion; do
+  test "$(plutil -extract "$key" raw "$installed/Contents/Info.plist")" = "$version"
+done
 exe="$installed/Contents/MacOS/TokenMonitor"
 lipo "$exe" -verify_arch arm64 x86_64
 # Stop a blocked graphical test without waiting for the whole CI job timeout.
