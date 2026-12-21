@@ -1,0 +1,6 @@
+{
+  "display_name": "Example account",
+  "subscription_tier": "Demo",
+  "five_hour": { "used_percentage": 24 },
+  "seven_day": { "used_percentage": 61 }
+}

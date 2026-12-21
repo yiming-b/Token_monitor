@@ -4,9 +4,16 @@ A desktop gadget for **Windows x64** and **macOS 13 or later** (Apple silicon an
 
 Token Monitor starts quietly. Click the icon in the **Windows notification area** (check the hidden icons arrow) or the **Mac menu bar** to open the panel. Launching the app again also opens it. There is no separate taskbar or Dock button.
 
-- Look for the coin inside a monitor. The feedback address at the bottom disappears after 12 seconds. Click the icon again, use **×**, or press **Esc** to hide the panel. Click away to dismiss it when unpinned. Refresh continues in the background.
+- Hover over the account list to reveal the banner. Click the **coin inside a monitor** at the top left to open the menu. Windows users can also press **F10**. Move away to hide the banner. The view switch, pin and close button stay together on the right.
+- In the icon menu, **Add account** connects a provider, **Theme** changes the colors, and **Settings** opens the refresh interval. **Send feedback** opens a draft in your mail app addressed to [yiming.bian1217@gmail.com](mailto:yiming.bian1217@gmail.com). Review it before sending.
+- **Check for updates** asks GitHub for the newest stable installer for your platform. If a newer release is available, confirm to download it in your browser. The check sends no account data. Quit the app before running the installer.
+- Click the tray or menu bar icon again, use **×**, or press **Esc** to hide the panel. Click away to dismiss it when unpinned. Refresh continues in the background.
 - Right-click the icon for **Show Token Monitor**, **Refresh now** or **Quit Token Monitor**. On a Mac, Control-click also opens this menu. Quit before installing an update.
-- The compact panel fits one tile for one account, two across for two, and a 2 × 2 grid for four. Other counts use three columns and add rows as needed. Large lists scroll. The smallest layout uses **+** for Add and a clock icon for refresh settings.
+- The compact panel fits one tile for one account, two across for two, and a 2 × 2 grid for four. Other counts use three columns and add rows as needed. Large lists scroll. In the smallest layout, use the same icon menu and the clock for refresh settings.
+
+[Customize Token Monitor with a coding agent](docs/CONTRIBUTING.md) · [Try a sample account file](docs/example-usage.json)
+
+![Compact two-account layout with the banner hidden](docs/idle.png)
 
 ![Compact three-account layout with simulated readings](docs/compact-Light.png)
 
@@ -31,7 +38,7 @@ On macOS, some ChatGPT and Claude desktop releases include the required tools. O
 ### Set up ChatGPT and Codex on Mac
 
 1. To install the optional desktop app, [download ChatGPT for Mac](https://chatgpt.com/download/), open the downloaded installer, move ChatGPT to Applications if prompted, and launch it. If you already installed it, keep it.
-2. In Token Monitor, choose **Add → ChatGPT · Codex**. If **Sign in with ChatGPT** appears, skip the remaining installation steps.
+2. In Token Monitor, choose **Add account → ChatGPT · Codex**. If **Sign in with ChatGPT** appears, skip the remaining installation steps.
 3. If the tool is missing, open **Terminal** from Spotlight and run the [official Codex CLI installer](https://learn.chatgpt.com/docs/codex/cli).
 
    ```sh
@@ -43,7 +50,7 @@ On macOS, some ChatGPT and Claude desktop releases include the required tools. O
 ### Set up Claude Code on Mac
 
 1. If you want Claude Desktop, [download Claude for Mac](https://claude.com/download), open the installer, move Claude to Applications if prompted, launch it and open the **Code** tab. Wait for any setup to finish. You can also install Claude Code directly in Terminal without the desktop app.
-2. Choose **Add → Claude Code** in Token Monitor. If **Sign in with Claude** appears, the required CLI was found.
+2. Choose **Add account → Claude Code** in Token Monitor. If **Sign in with Claude** appears, the required CLI was found.
 3. If the tool is missing, open **Terminal** and run the [official Claude Code installer](https://code.claude.com/docs/en/quickstart).
 
    ```sh
@@ -60,10 +67,10 @@ On macOS, some ChatGPT and Claude desktop releases include the required tools. O
 
 ## Install Token Monitor
 
-Sign in to GitHub with access to this private repository and open [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit an older copy before installing. The release includes SHA-256 checksums.
+Open [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit an older copy before installing. The release includes SHA-256 checksums.
 
-- **Windows** — Run the [Windows x64 MSI](https://github.com/yiming-b/Token_monitor/releases/download/v0.9.4/TokenMonitor-0.9.4-windows-x64.msi). It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
-- **Mac** — Run the [universal PKG](https://github.com/yiming-b/Token_monitor/releases/download/v0.9.3/TokenMonitor-0.9.3-macos-universal.pkg) and open **Token Monitor** from Applications. The app is ad-hoc signed. The installer is unsigned and the app is not Apple-notarized, so macOS may block installation or launch. Follow your device's software policy. If necessary, build from source below.
+- **Windows** — Run the [Windows x64 MSI](https://github.com/yiming-b/Token_monitor/releases/download/v0.10.0/TokenMonitor-0.10.0-windows-x64.msi). It installs the app and its .NET runtime for your user, with shortcuts on the desktop and in Start. The MSI has no publisher signature. Windows may show a warning.
+- **Mac** — Run the [universal PKG](https://github.com/yiming-b/Token_monitor/releases/download/v0.10.0/TokenMonitor-0.10.0-macos-universal.pkg) and open **Token Monitor** from Applications. The app is ad-hoc signed. The installer is unsigned and the app is not Apple-notarized, so macOS may block installation or launch. Follow your device's software policy. If necessary, build from source below.
 
 Profiles and preferences stay local to each computer.
 
@@ -71,11 +78,11 @@ Profiles and preferences stay local to each computer.
 
 ![Mac compact preview with simulated readings](docs/mac-Light.png)
 
-- A fresh installation starts empty. Choose **Add**, select **ChatGPT · Codex** or **Claude Code**, and click the provider’s sign-in button. If the button is missing, follow the installation steps above.
+- A fresh installation starts empty. Choose **Add account**, select **ChatGPT · Codex** or **Claude Code**, and click the provider’s sign-in button. If the button is missing, follow the installation steps above.
 - Finish sign-in in your browser and return to Token Monitor. If needed, choose **Open browser again** or **Copy link** when available. Keep the temporary link private. After verification, click **Add account** to start usage checks. Each new account has its own profile. Repeat to add another login.
 - Claude usage checks run in the background without opening an interactive Terminal. When upgrading from 0.9.2, keep your existing card and click **Refresh** once. Signing in again is only necessary if Claude reports a login problem.
-- Drag the title or the three-dot grip in narrow compact layouts to move the panel. Your position is remembered. Right-click the menu bar icon and choose **Reset panel position** to return it below the icon.
-- Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the palette to choose a theme and the pin to keep the window on top.
+- Drag the title or the space between the logo and view switch in narrow layouts to move the panel. Your position is remembered. Right-click the menu bar icon and choose **Reset panel position** to return it below the icon.
+- Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use the icon menu to choose a theme and the pin to keep the window on top.
 - Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
 - Settings and new profiles live in `~/Library/Application Support/TokenMonitor`. Existing CLI profiles remain in their original locations. Quit and remove the app from Applications to uninstall. Removing a card or uninstalling leaves login data intact.
 
@@ -89,15 +96,17 @@ Older versions offered **Connect tracking** to add an optional usage line inside
 
 Start **Token Monitor** from the desktop or Start menu, then click its notification area icon. The gadget starts with the default Codex profile and a one-minute refresh interval.
 
-- Use **+ Add** in the title bar to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
-- Choose **Light**, **Midnight**, **Forest** or **Plum** from the palette button in the title bar. The gadget remembers your theme and view after you close it.
+- Use **Add account** in the icon menu to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
+- Choose **Light**, **Midnight**, **Forest** or **Plum** from **Theme** in the icon menu. The gadget remembers your theme and view after you close it.
 - Leave **Display name** blank to use the sign-in email reported by Codex or Claude Code. Numbered defaults such as **ChatGPT_1** become fallbacks when no email is available. Custom labels take precedence.
 - Hover over a card or tab to its **pencil** to edit or remove it. Removing a card leaves the login intact. Clear the name or tier override to return to automatic detection.
 - The line under the display name shows the provider and detected subscription tier when available. In **Edit**, choose a tier or type your own. This label has no effect on your actual account, billing or limits.
 - Drag a card to reorder it, including between rows in compact view. Drop to save, or press Escape to cancel. With the pencil focused, use **Ctrl+Up** and **Ctrl+Down** to move by row. In compact view, **Ctrl+Left** and **Ctrl+Right** move one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
 - Click the **clock** at the bottom to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
-- The panel opens near the bottom right of the screen. Drag the dark title bar to move it. Pin it to keep it visible while working in other apps.
+- The panel opens near the bottom right of the screen. Drag the title bar to move it. Pin it to keep it visible while working in other apps.
+
+When a ChatGPT limit resets, **Refresh** reopens the connection to Codex. Token Monitor retries an expired report once and displays the new balance when Codex confirms it. A delayed reset can temporarily show a dash.
 
 The percentages reflect subscription rate limits. These limits can vary by model and plan, so the app does not infer an exact token count. A dash means the window is unavailable or has passed its reset time. After a failed check, any previous reading carries a warning and its original timestamp.
 
@@ -127,7 +136,7 @@ The time beside Refresh indicates when Claude last reported usage. With multiple
 
 #### Mac usage checks
 
-Token Monitor 0.9.3 uses [print mode](https://code.claude.com/docs/en/cli-reference) with `--no-session-persistence --output-format json --print /usage` for the card’s own profile. It reads each available limit separately and ignores model-specific weekly limits. No interactive workspace setup is required. The app disables tools and hooks for this command.
+The Mac app uses [print mode](https://code.claude.com/docs/en/cli-reference) with `--no-session-persistence --output-format json --print /usage` for the card’s own profile. It reads each available limit separately and ignores model-specific weekly limits. No interactive workspace setup is required. The app disables tools and hooks for this command.
 
 If a check times out, check your network and refresh. If Claude rate-limits the check, wait a few minutes. If the command returns no supported limits, update the [Claude Code CLI](#set-up-claude-code-on-mac) and compare the [Claude usage page](https://claude.ai/settings/usage) for the same account. Your usual Terminal login may be different from the browser profile you added to Token Monitor.
 
@@ -185,26 +194,32 @@ For other tiers, provide one or two windows with positive durations in minutes. 
 
 ## Build and test
 
-On macOS with Xcode command line tools, run `bash macos/package.sh` from the repository root. It builds both architectures, creates an ad-hoc signed app, packages it and checks the extracted installer payload. The window tests require a graphical session. The GitHub Actions workflow runs the same script with simulated data. The Mac sources are in `macos/`.
+[VERSION](VERSION) is the shared release number for Windows and Mac. Both packaging scripts check the version embedded in the app. Tag the matching commit with a leading `v` and put both installers and `SHA256SUMS.txt` on the same GitHub release.
+
+On macOS with Xcode command line tools, run `bash macos/package.sh` from the repository root. It builds both architectures, creates an ad-hoc signed app, packages it and checks the extracted installer payload. The window tests require a graphical session. The [GitHub Actions workflow](.github/workflows/mac.yml) runs the same script in two stages with simulated data. It uses an Intel host by default and checks for both Intel and Apple silicon slices in the installed app. The Mac sources are in `macos/`.
 
 Windows development requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). For a self-contained MSI, install WiX 4 and run the packaging script from the repository root.
 
 ```powershell
 dotnet run --project src
 dotnet run --project tests -- --ui --preview
+dotnet run --project tests -- --updates-live
+dotnet run --project tests -- --codex-live
 dotnet run --project tests -- --claude-live
 dotnet run --project tests -- --live
 dotnet tool install --global wix --version 4.0.6
 .\tools\Package-Windows.ps1
 ```
 
-Packages are written to `out`. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. Use `--claude-live` for two read-only usage checks with the first saved Claude card or the default login when there is no saved card. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
+Packages are written to `out`. If the SDK is outside PATH, prepend its folder for the current terminal session. The test runner requires no test framework. Use `--updates-live` to query GitHub, `--codex-live` for two checks of the default Codex profile and `--claude-live` for two read-only usage checks with the first saved Claude card or the default login when there is no saved card. The optional `--live` flag checks Claude Code sign-in locally and makes two read-only checks with the default Codex login. Add `--profiles` alongside `--live` to check additional Codex accounts saved in the gadget. The `--ui` tests use temporary profiles and simulated sign-in. The `--preview` flag writes simulated readings to `out/preview.png`.
 
 Windows settings, including custom names and tiers, account order, profile paths, thumbnails, position and refresh interval, live in `%LOCALAPPDATA%\TokenMonitor\settings.json`. Detected email addresses and subscription tiers stay in memory. To reset the list, close the app and move the settings file aside. To uninstall, disconnect any Claude status lines first, close the app, and uninstall Token Monitor from Windows Settings. Profiles and settings are preserved.
 
 Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) via `@lobehub/icons-static-png` 2.13.0 ([MIT license](src/Assets/LICENSE.txt)). Brand marks belong to their respective owners.
 
 ## Extend
+
+Start with the [coding-agent guide](docs/CONTRIBUTING.md) for copy-ready prompts, a map of both codebases, simulated test data and release conventions for forks.
 
 - **Model.cs** defines accounts, settings, quota windows and normalization. Keep missing windows nullable.
 - **Providers.cs** defines `IUsageReader`. Implement `Identity`, `ReadAsync` and `Dispose`, then register the provider in the factory. For any tool that writes a snapshot, the existing file reader may be enough.

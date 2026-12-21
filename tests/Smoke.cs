@@ -167,10 +167,14 @@ static class Smoke
         if (window.IsVisible) throw new Exception("Polling reopened the panel");
         tray.Show();
         Wait(() => window.IsVisible && HasText(window, "60%"));
+        // The tray opens on the pointer's monitor. SystemParameters.WorkArea
+        // describes only the primary display, which may be somewhere else.
+        window.UpdateLayout();
+        var rightEdge = window.Left + window.ActualWidth;
         Click(window, "Detailed view");
         window.UpdateLayout();
-        if (window.Width != 404 || window.Left + window.Width > SystemParameters.WorkArea.Right + 1)
-            throw new Exception("Tray panel expanded past screen bounds");
+        if (window.ActualWidth != 404 || Math.Abs(window.Left + window.ActualWidth - rightEdge) > 1)
+            throw new Exception("Tray expansion lost its monitor's right edge");
         Click(window, "Hide panel");
         if (quit || window.IsVisible) throw new Exception("Close should only hide the panel");
         tray.Show();
