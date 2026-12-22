@@ -24,7 +24,8 @@ sealed partial class MonitorWindow : Window
     readonly TextBlock snapshotTime = Text("", 12, Ink, true);
     readonly TextBlock snapshotLabel = Text("Snapshot", 12, Muted);
     readonly StackPanel snapshot = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    readonly Button pin, refresh, view;
+    readonly Button pin, refresh, view, ninja;
+    readonly DispatcherTimer ninjaTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     readonly CardPanel cards = new();
     readonly ScrollViewer scroll;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -101,7 +102,9 @@ sealed partial class MonitorWindow : Window
         pin = Icon("\uE718", "Keep on top", () =>
         {
             settings.Pinned = Topmost = !Topmost;
+            if (Topmost) settings.Ninja = false;
             SetPin();
+            UpdateNinja();
             Save();
         }, Ink);
         SetPin();
@@ -111,7 +114,28 @@ sealed partial class MonitorWindow : Window
         menuButton.Padding = new Thickness(0);
         menuButton.Margin = new Thickness(0, 0, 6, 0);
         view = Icon("", "Switch view", () => SetCompact(!settings.Compact), Ink);
-        actions = Row(view, pin, Icon("\uE8BB", "Hide panel", Hide, Ink));
+        ninja = Button(new System.Windows.Shapes.Path
+        {
+            Fill = Color(Ink),
+            Data = System.Windows.Media.Geometry.Parse(
+                "F0 M0,8.5 A8.5,8.5 0 1 1 17,8.5 A8.5,8.5 0 1 1 0,8.5 Z " +
+                "M4.5,6 H12.5 A2.5,2.5 0 0 1 12.5,11 H4.5 A2.5,2.5 0 0 1 4.5,6 Z " +
+                "M4.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z M10.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z")
+        }, "Ninja mode", ToggleNinja);
+        ninja.Padding = new Thickness(0);
+        ninjaTimer.Tick += (_, _) =>
+        {
+            ninjaTimer.Stop();
+            if (!IsVisible || !settings.Ninja || Topmost || MenuOpen) return;
+            if (checking || !IsEnabled || OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
+                || Mouse.LeftButton == MouseButtonState.Pressed || Mouse.Captured != null)
+                ScheduleNinja();
+            else Hide();
+        };
+        IsVisibleChanged += (_, _) => ScheduleNinja();
+        IsEnabledChanged += (_, _) => ScheduleNinja();
+        UpdateNinja();
+        actions = Row(view, ninja, pin, Icon("\uE8BB", "Hide panel", Hide, Ink));
         heading = Text(Title, 15, Ink, true);
         title = Row(menuButton, heading);
         header = Box(Pair(title, actions), "#00000000", 0, new Thickness());
@@ -173,6 +197,7 @@ sealed partial class MonitorWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            ninjaTimer.Stop();
             hideBanner.Stop();
             if (MenuPopup != null) MenuPopup.IsOpen = false;
             Drag.Cancel();
@@ -209,8 +234,8 @@ sealed partial class MonitorWindow : Window
         var logo = (Image)menuButton.Content;
         logo.Width = logo.Height = Tiny ? 23 : 28;
         foreach (var action in actions.Children.OfType<Button>())
-            action.Width = action.Height = Tiny ? 25 : 30;
-        header.Padding = Tiny ? new Thickness(9, 6, 7, 0) : new Thickness(14, compact ? 6 : 9, 10, 0);
+            action.Width = action.Height = Tiny ? 23 : 30;
+        header.Padding = Tiny ? new Thickness(6, 6, 5, 0) : new Thickness(14, compact ? 6 : 9, 10, 0);
         snapshotLabel.Visibility = Narrow ? Visibility.Collapsed : Visibility.Visible;
         snapshotTime.Margin = new Thickness(Narrow ? 0 : 6, 0, 0, 0);
         schedule.Padding = Tiny ? new Thickness(7) : new Thickness(10, 7, 10, 7);
@@ -230,6 +255,31 @@ sealed partial class MonitorWindow : Window
     {
         pin.Background = Color(Topmost ? "#396D90AF" : "#00000000");
         pin.ToolTip = Topmost ? "Unpin window" : "Keep on top";
+        AutomationProperties.SetName(pin, (string)pin.ToolTip);
+    }
+
+    internal void ToggleNinja()
+    {
+        settings.Ninja = !settings.Ninja;
+        if (settings.Ninja) settings.Pinned = Topmost = false;
+        SetPin();
+        UpdateNinja();
+        Save();
+    }
+
+    void UpdateNinja()
+    {
+        ninja.Background = Color(settings.Ninja ? "#596D90AF" : "#00000000");
+        ninja.ToolTip = settings.Ninja ? "Turn off Ninja mode" : "Ninja mode · Hide after 3 seconds";
+        AutomationProperties.SetName(ninja, (string)ninja.ToolTip);
+        ScheduleNinja();
+    }
+
+    void ScheduleNinja()
+    {
+        ninjaTimer.Stop();
+        if (settings.Ninja && !Topmost && IsVisible && IsEnabled && !MenuOpen && !closed)
+            ninjaTimer.Start();
     }
 
     void Save()

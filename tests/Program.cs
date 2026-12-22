@@ -67,9 +67,14 @@ static class Tests
             var config = Path.Combine(path, "monitor.json");
             File.WriteAllText(config, """{"Theme":"Forest","Accounts":[]}""");
             var previous = Settings.Load(config);
-            Check(previous.Theme == WindowTheme.Forest && previous.Transparency == 15 && !previous.AlwaysShowControls
+            Check(!previous.Ninja && previous.Theme == WindowTheme.Forest && previous.Transparency == 15 && !previous.AlwaysShowControls
                 && previous.MeterColors == MeterColors.Automatic, "older appearance preferences load with defaults");
-            sample.Save(config);
+            using (var locked = File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var release = Task.Run(() => { Thread.Sleep(40); locked.Close(); });
+                sample.Save(config);
+                release.GetAwaiter().GetResult();
+            }
             var saved = Settings.Load(config);
             Check(saved.Seconds == null && saved.Pinned && saved.Accounts.SequenceEqual(sample.Accounts),
                 "manual mode, multiple profiles and renamed account persist");
@@ -361,7 +366,7 @@ static class Tests
         {
             Layout();
             Layout();
-            var bitmap = new RenderTargetBitmap((int)window.Width, (int)Math.Ceiling(root.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(3 * (int)window.Width, 3 * (int)Math.Ceiling(root.DesiredSize.Height), 288, 288, PixelFormats.Pbgra32);
             bitmap.Render(root);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -385,6 +390,10 @@ static class Tests
             Check(cards.All(c => Math.Abs(c.ActualHeight - c.ActualWidth) < .1 && c.ActualWidth is > 100 and < 125),
                 $"square compact cards in {theme}");
         }
+        Themes.Apply(WindowTheme.Light);
+        window.ToggleNinja();
+        SavePreview("ninja");
+        window.ToggleNinja();
         window.SetCompact(false, false);
         Themes.Apply(WindowTheme.Midnight);
         SavePreview("detailed-dark");

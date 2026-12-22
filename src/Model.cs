@@ -85,6 +85,7 @@ record Settings
     public List<Account> Accounts { get; set; } = [new(Source.Codex, "ChatGPT_1")];
     public int? Seconds { get; set; } = 60;
     public bool Pinned { get; set; }
+    public bool Ninja { get; set; }
     public bool Compact { get; set; }
     public WindowTheme Theme { get; set; }
     public MeterColors MeterColors { get; set; }
@@ -135,7 +136,17 @@ static class Atomic
         try
         {
             File.WriteAllText(temp, data);
-            File.Move(temp, path, true);
+            // A file watcher can briefly lock the destination during rapid saves.
+            // Keep the atomic replacement and let persistent failures reach the caller.
+            for (int attempt = 0; ; attempt++)
+            {
+                try { File.Move(temp, path, true); break; }
+                catch (Exception ex) when (attempt < 4 && File.Exists(path) &&
+                    (ex is UnauthorizedAccessException || ex is IOException { HResult: unchecked((int)0x80070020) }))
+                {
+                    Thread.Sleep(10 << attempt);
+                }
+            }
         }
         finally { File.Delete(temp); }
     }

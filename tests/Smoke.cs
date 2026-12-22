@@ -188,6 +188,30 @@ static class Smoke
         Click(window, "Hide panel");
         if (quit || window.IsVisible) throw new Exception("Close should only hide the panel");
         tray.Show();
+        Click(window, "Keep on top");
+        Click(window, "Ninja mode · Hide after 3 seconds");
+        if (window.Topmost || !Settings.Load(Path.Combine(folder, "tray-settings.json")).Ninja)
+            throw new Exception("Ninja mode should replace pin and persist");
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        Wait(() => elapsed.Elapsed.TotalSeconds >= 1.2);
+        window.Hide();
+        tray.Show();
+        elapsed.Restart();
+        Wait(() => !window.IsVisible);
+        if (elapsed.Elapsed.TotalSeconds < 2.9) throw new Exception("Reopen needs a fresh three seconds");
+        tray.Show();
+        Click(window, "Turn off Ninja mode");
+        if (settings.Ninja || window.Topmost) throw new Exception("Ninja mode should turn off independently");
+        Click(window, "Ninja mode · Hide after 3 seconds");
+        Click(window, "Keep on top");
+        if (!window.Topmost || settings.Ninja) throw new Exception("Pin should replace Ninja mode");
+        elapsed.Restart();
+        Wait(() => elapsed.Elapsed.TotalSeconds >= 3.25);
+        if (!window.IsVisible) throw new Exception("Pinned panel unexpectedly hidden");
+        Console.WriteLine("PASS Ninja mode timing, reopening, persistence and pin override");
+        Click(window, "Unpin window");
+        window.Hide();
+        tray.Show();
         Click(window, "Exit Token Monitor");
         if (!quit || window.TrayMode) throw new Exception("Menu did not request exit");
         window.Close();
@@ -384,8 +408,8 @@ static class Smoke
     {
         if (!Environment.GetCommandLineArgs().Contains("--preview")) return;
         root.UpdateLayout();
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth + root.Margin.Left + root.Margin.Right),
-            (int)Math.Ceiling(root.ActualHeight + root.Margin.Top + root.Margin.Bottom), 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(3 * (int)Math.Ceiling(root.ActualWidth + root.Margin.Left + root.Margin.Right),
+            3 * (int)Math.Ceiling(root.ActualHeight + root.Margin.Top + root.Margin.Bottom), 288, 288, PixelFormats.Pbgra32);
         bitmap.Render(root);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
