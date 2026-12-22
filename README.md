@@ -1,73 +1,93 @@
 # Token Monitor
 
-See how much **Codex** and **Claude Code** usage you have left across multiple accounts. Token Monitor lives in the Windows notification area or the Mac menu bar. It shows the percentage remaining and reset time for each allowance your provider reports, such as five hours, a week, or 30 days.
+Check how much **Codex** and **Claude Code** usage you have left across your accounts. Token Monitor lives in the Windows system tray or the Mac menu bar. Pin it while you work, or turn on **Ninja mode** for a three-second glance.
 
-[Download for Windows](https://github.com/yiming-b/Token_monitor/releases/download/v0.11.0/TokenMonitor-0.11.0-windows-x64.msi) · [Download for Mac](https://github.com/yiming-b/Token_monitor/releases/download/v0.11.0/TokenMonitor-0.11.0-macos-universal.pkg) · [Release notes and checksums](https://github.com/yiming-b/Token_monitor/releases/latest)
+**Contents** &nbsp; [Install](#install) · [Prerequisites](#prerequisites) · [Quick start](#quick-start) · [Ninja mode](#ninja-mode) · [Views and settings](#views-and-settings) · [Other providers](#other-providers) · [Help](#help) · [Build and test](#build-and-test)
 
-![Three accounts in compact view on Mac, showing example remaining percentages](docs/mac-Light.png)
+## Install
 
-## 1. Install and open the widget
+**[Token Monitor 1.0.0](https://github.com/yiming-b/Token_monitor/releases/tag/v1.0.0)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.0/SHA256SUMS.txt)
 
-| System | Install | Find the widget |
+| Download | Install and open | Where to click |
 | --- | --- | --- |
-| Windows x64 | Run the **MSI** and open **Token Monitor** from Start. | Click the coin inside a monitor near the clock. Check the **^** hidden icons menu if needed. |
-| macOS 13+ (Apple silicon or Intel) | Run the **PKG** and open **Token Monitor** from Applications. | Click the monitor icon in the menu bar at the top of the screen. |
+| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.0/TokenMonitor-1.0.0-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the monitor icon near the clock. Check **^** for hidden icons. |
+| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.0/TokenMonitor-1.0.0-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the monitor icon in the menu bar at the top of your screen. |
 
-The app starts quietly, with no taskbar or Dock button. Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your computer may show a warning or block installation.
+The app starts quietly with no taskbar or Dock button. **Upgrading?** Quit the running copy before installing. Your cards and preferences stay on this computer.
 
-**Already using Token Monitor?** Quit the running app before installing the update. Your saved cards and preferences stay on this computer.
+> Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your operating system may warn you or block installation.
 
-## 2. Connect your first account
+## Prerequisites
 
-Move the pointer over the widget to reveal the controls. Click the **monitor logo at the top left → Add account**. On an empty Mac panel, you can also click **Add account** directly. On Windows, check the default Codex card first. If it already shows your account, you’re ready to go.
+Install only the command-line tool for the account you want to track. Your browser handles sign-in and the tool supplies the readings. A desktop chat app alone may lack the required tool.
 
-| Choose | What you need | What you’ll see |
+| Account | What you need | Installation steps |
 | --- | --- | --- |
-| **ChatGPT · Codex** | A ChatGPT account with Codex access and the Codex command-line tool | Your Codex allowances. Other ChatGPT model limits and API billing are separate. |
-| **Claude Code** | A Claude subscription with Code access and the Claude Code command-line tool | Your session and weekly limits when Claude reports them. |
+| ChatGPT | Codex access and the Codex CLI | [Windows](docs/REFERENCE.md#install-the-tools-on-windows) · [Mac](docs/REFERENCE.md#set-up-chatgpt-and-codex-on-mac) |
+| Claude | A subscription with Claude Code access and the Claude Code CLI | [Windows](docs/REFERENCE.md#install-the-tools-on-windows) · [Mac](docs/REFERENCE.md#set-up-claude-code-on-mac) |
 
-1. Select the provider. If the app can’t find the tool, follow the [Windows](docs/REFERENCE.md#install-the-tools-on-windows), [Mac Codex](docs/REFERENCE.md#set-up-chatgpt-and-codex-on-mac), or [Mac Claude Code](docs/REFERENCE.md#set-up-claude-code-on-mac) steps. A desktop chat app alone may lack the required tool.
-2. Choose **Sign in** for that provider and finish in your browser. On Windows, you can also reuse a login already on this PC.
-3. Return to Token Monitor and confirm **Add account** if prompted. Leave the display name blank to use the sign-in email when available. Repeat for another login.
+**Just exploring?** [Try a sample account](#other-providers) without a sign-in or command-line tool.
 
-<details>
-<summary>Try the widget without signing in</summary>
+## Quick start
 
-Save [example-usage.json](https://raw.githubusercontent.com/yiming-b/Token_monitor/main/docs/example-usage.json) to your computer. Choose **Add account → Other provider** on Windows or **Add account → Local JSON** on Mac, then select the file. The example shows **76%** remaining for five hours and **39%** for the week. These values only change when the file changes.
+1. **Open the panel** from the system tray or menu bar. Hover over it to reveal the controls. If Windows already shows your Codex account with readings, you can skip ahead to [views and settings](#views-and-settings).
+2. **Click the monitor logo at the top left → Add account.** On an empty Mac panel, you can also click **Add account** directly.
+3. **Choose ChatGPT · Codex or Claude Code.** Click the sign-in button and finish in your browser. Windows also lets you reuse a login already on this PC.
+4. **Return to Token Monitor** and confirm **Add account** if prompted. Leave the display name blank to use the sign-in email when available. Repeat for another account.
 
-</details>
+Each percentage is the **allowance remaining** for the period shown. For example, 86% under **5 hours** means you’ve used 14% of that allowance. The periods depend on your plan. Codex reports its own limits separately from other ChatGPT features and API billing.
 
-## 3. Make it yours
+## Ninja mode
 
-The top and bottom controls hide together when you move away. Hover over a card to bring them back. Click the **logo → Settings** to change the theme, meter colors, background transparency, or refresh interval. To keep the controls visible, enable **Always show the banner and refresh controls** and save.
+Hover over the panel and click the **mask** beside the grid/list button. The highlighted mask means Ninja mode is on. The panel hides after **three seconds**. Click the tray or menu bar icon whenever you want another look.
 
-![Logo menu](docs/icon-menu.png) ![Appearance and refresh options in Settings](docs/settings.png)
+Each opening starts a fresh three seconds. Background refresh keeps its usual schedule. Click the mask again to turn Ninja mode off, or click **Pin** to keep the panel open.
+
+<p align="center"><img src="docs/ninja.png" width="400" alt="Compact panel with the Ninja mask highlighted between the view switch and pin"></p>
+
+## Views and settings
+
+| Detailed view · account names and reset times | Compact view · the same accounts in less space |
+| :---: | :---: |
+| <img src="docs/preview.png" width="330" alt="Detailed view with three sample accounts"> | <img src="docs/compact-Light.png" width="330" alt="Compact light theme"><br><br><img src="docs/compact-Midnight.png" width="330" alt="Compact Midnight theme"> |
+
+*Previews use simulated accounts. Click any image to see it at full size.*
 
 | To do this | Use this control |
 | --- | --- |
+| Change layout | Click the grid/list button. Hover over a compact tile for account details. |
+| Change the appearance | Open **logo → Settings**. Choose a theme, meter colors, and background transparency. Enable **Always show the banner and refresh controls** to keep both bars visible. |
 | Refresh now | Click the circular arrow or press **F5** on Windows or **⌘R** on Mac. |
-| Change the schedule | Click the clock. Choose manual refresh or an interval from **1 second to 1 hour**. Providers may limit how frequently they return new data. |
-| Switch layouts | Use the grid/list button. Compact tiles hide names. Hover for details. |
-| Edit a card | Hover and click the pencil to rename it, change the tier label, choose a square photo, or remove the card. |
-| Reorder or move | Drag a card to reorder it. Drag the banner to move the panel. |
-| Keep open or hide | Pin the panel to keep it visible. **×** hides it while automatic refresh continues. |
-| Update or quit | Open the logo menu. **Check for updates** checks GitHub and offers a download. Choose **Exit** or **Quit** to stop the app. |
+| Set the schedule | Click the clock. Choose manual refresh or an interval from **1 second to 1 hour**. Providers may limit how often they report new data. |
+| Edit or reorder | Hover over a card and click the pencil to change its name, tier label, or photo. Drag cards to reorder. Drag the banner to move the panel. |
+| Hide, update, or quit | **×** hides the panel. The logo menu offers **Check for updates** and **Exit** or **Quit**. |
 
 <details>
-<summary>See detailed cards and compact dark mode with sample data</summary>
+<summary>See the logo menu and Settings window</summary>
 
-![Detailed cards with sample account names, tiers and reset times](docs/preview.png)
-
-![Compact Midnight theme](docs/compact-Midnight.png)
+| Logo menu | Appearance and refresh |
+| :---: | :---: |
+| <img src="docs/icon-menu.png" width="210" alt="Logo menu with Settings"> | <img src="docs/settings.png" width="360" alt="Theme, meter colors, transparency, and refresh settings"> |
 
 </details>
 
-## Questions and feedback
+## Other providers
 
-- **Why is there a dash?** The provider may have omitted a limit or its reset time may have passed. Refresh to request a new reading. Token Monitor displays reported percentages, so there’s no estimated token count.
-- **Why hasn’t the time changed?** The Claude timestamp is the last successful reading. If a check fails, look for a warning on the card. See [provider troubleshooting](docs/REFERENCE.md#provider-details).
+**We’ll add support for more providers soon!** For now, you can use a local JSON file. It works like a saved report. Another tool signs in to the provider and writes the latest usage to the file. Each refresh reads that file again. Without a writer, the values stay the same until you edit them.
+
+1. Save [example-usage.json](docs/example-usage.json) using GitHub’s **Download raw file** button.
+2. Choose **Add account → Other provider** on Windows or **Add account → Local JSON** on Mac. Select the saved file.
+3. The example has **24% used** for five hours and **61% used** for the week. The card shows **76%** and **39%** remaining.
+4. Change the first `used_percentage` from `24` to `40`, save the file, and click **Refresh**. The five-hour reading changes to **60%**.
+
+Keep passwords, API keys, and access tokens out of the file. For automatic updates, see the [file format and exporter instructions](docs/REFERENCE.md#local-usage-files).
+
+## Help
+
+- **A limit shows a dash.** A reading may be missing or past its reset time. Refresh to request a new one. The app waits for a confirmed value after a reset.
+- **The Claude timestamp hasn’t changed.** It shows the last successful reading. Check the card for a warning and see [provider troubleshooting](docs/REFERENCE.md#provider-details).
 - **Where is my data?** Profiles and settings stay on this computer. Removing a card leaves its login on disk. See [storage and removal](docs/REFERENCE.md#storage-and-removal).
-- **Have a suggestion?** Choose **logo → Send feedback** to copy `yiming.bian1217@gmail.com` or open [GitHub Issues](https://github.com/yiming-b/Token_monitor/issues) to comment or report a bug. GitHub comments are public. Hide personal details in screenshots and never share sign-in links or credentials.
+- **Have a suggestion?** Choose **logo → Send feedback** to copy `yiming.bian1217@gmail.com` or visit [GitHub Issues](https://github.com/yiming-b/Token_monitor/issues). Comments are public. Hide personal information in screenshots and keep sign-in links private.
 
 ## Build and test
 

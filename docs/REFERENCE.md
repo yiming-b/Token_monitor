@@ -57,9 +57,9 @@ Open a **new** PowerShell window. Run `codex --version` or `claude --version`. O
 
 Hover to reveal the banner and refresh controls. The compact panel resizes with the number of accounts.
 
-![One Mac account with the controls hidden](idle.png)
+<img src="idle.png" width="118" alt="One Mac account with the controls hidden">
 
-![Three Windows accounts with the controls visible](compact-Light.png)
+<img src="compact-Light.png" width="360" alt="Three Windows accounts with the controls visible">
 
 ### Mac
 
@@ -95,7 +95,7 @@ The percentages reflect subscription rate limits. These limits can vary by model
 
 ## Provider details
 
-![Choose an account provider](providers.png)
+<img src="providers.png" width="360" alt="Choose an account provider">
 
 ### ChatGPT through Codex on Windows
 
@@ -133,7 +133,7 @@ From 0.9.4, Windows uses the same background [print mode](https://code.claude.co
 
 **If you see API Usage Billing**, close that session and launch a fresh one from the card. A custom API gateway can take priority over a browser login. Token Monitor checks for a Claude subscription login and uses [session-specific settings](https://code.claude.com/docs/en/settings) for its Claude commands. These select Anthropic’s first-party endpoint and clear gateway credentials, custom headers and model overrides in the child process. Managed settings still apply. Your normal terminal and global gateway configuration stay unchanged.
 
-![Claude Code connection options](claude.png)
+<img src="claude.png" width="360" alt="Claude Code connection options">
 
 Adding a card leaves Claude settings alone. If you also want a usage line inside Claude Code, select **Pencil → Add status line**. Token Monitor backs up existing settings and leaves custom status lines alone. **Pencil → Remove status line** removes Token Monitor’s line while keeping background refresh active.
 
@@ -153,7 +153,9 @@ Substitute your profile folder as needed. Once the custom script has written its
 
 Choose **Add account → Other provider** on Windows or **Add account → Local JSON** on Mac. Start with the [sample file](example-usage.json). A value of 24% used displays as 76% remaining.
 
-Choose a JSON file updated by another tool. File modification time is the snapshot time. Include either or both windows. Each `used_percentage` must be between 0 and 100. Optional `resets_at` values are Unix timestamps in seconds.
+For automatic updates, use an exporter that can read your provider’s subscription limits. The exporter handles sign-in separately. It should calculate `100 × used / limit` for each known allowance, write the JSON to a temporary file, then replace the selected file at the same path. If the provider only reports raw tokens or spending without a quota, there is no reliable remaining percentage to show. Omit unknown windows. Keep credentials in the exporter’s secure storage.
+
+Token Monitor reads the file during scheduled and manual refreshes. It does not contact the provider for a file-backed card. Save one UTF-8 JSON object per account and keep it under 2 MB. File modification time is the snapshot time. Include either or both windows. Each `used_percentage` must be between 0 and 100. Optional `resets_at` values are Unix timestamps in seconds.
 
 ```json
 {
@@ -185,7 +187,7 @@ For other tiers, provide one or two windows with positive durations in minutes. 
 
 Select **Send feedback** from the logo menu. Copy the address into your email app, or open GitHub Issues to find a discussion or start a new one. Include your operating system, app version and steps to reproduce a problem. The feedback window never sends anything automatically.
 
-![Feedback window with email and GitHub options](feedback.png)
+<img src="feedback.png" width="360" alt="Feedback window with email and GitHub options">
 
 ## Build and test
 
