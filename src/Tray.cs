@@ -39,9 +39,7 @@ sealed class Tray : IDisposable
         icon = new Forms.NotifyIcon { Text = "Token Monitor", Icon = image, ContextMenuStrip = menu, Visible = true };
         icon.MouseClick += (_, e) =>
         {
-            if (e.Button != Forms.MouseButtons.Left) return;
-            if (panel.IsVisible && !HasDialog) panel.Hide();
-            else Show();
+            if (e.Button == Forms.MouseButtons.Left) PrimaryClick();
         };
         // Deactivation can precede the icon click or opening a modal editor.
         panel.Deactivated += (_, _) => dismiss.Start();
@@ -69,6 +67,13 @@ sealed class Tray : IDisposable
     }
 
     bool HasDialog => panel.OwnedWindows.OfType<Window>().Any(w => w.IsVisible);
+
+    internal void PrimaryClick()
+    {
+        if (panel.IsVisible && !HasDialog) panel.Hide();
+        else Show();
+        panel.RefreshOnIconClick();
+    }
 
     public void Show()
     {

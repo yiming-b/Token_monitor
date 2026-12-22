@@ -222,6 +222,11 @@ sealed partial class MonitorWindow : Window
 
     internal void RefreshNow() => _ = Refresh(true);
 
+    internal void RefreshOnIconClick()
+    {
+        if (settings.Ninja || settings.Seconds != null) RefreshNow();
+    }
+
     internal void SetCompact(bool compact, bool save = true)
     {
         Drag.Cancel();

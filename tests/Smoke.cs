@@ -175,8 +175,31 @@ static class Smoke
         Write(40);
         Wait(() => HasText(window, "60%"));
         if (window.IsVisible) throw new Exception("Polling reopened the panel");
-        tray.Show();
-        Wait(() => window.IsVisible && HasText(window, "60%"));
+        settings.Seconds = 3600;
+        Write(17);
+        tray.PrimaryClick();
+        Wait(() => window.IsVisible && HasText(window, "83%"));
+        Write(19);
+        tray.PrimaryClick();
+        Wait(() => !window.IsVisible && HasText(window, "81%"));
+        settings.Seconds = null;
+        Write(29);
+        tray.PrimaryClick();
+        var quiet = System.Diagnostics.Stopwatch.StartNew();
+        Wait(() => quiet.ElapsedMilliseconds > 250);
+        if (!window.IsVisible || !HasText(window, "81%"))
+            throw new Exception("Manual mode without Ninja should keep the existing reading");
+        Click(window, "Ninja mode · Hide after 3 seconds");
+        window.Hide();
+        tray.PrimaryClick();
+        Wait(() => window.IsVisible && HasText(window, "71%"));
+        window.Hide();
+        settings.Seconds = 3600;
+        Write(38);
+        tray.PrimaryClick();
+        Wait(() => window.IsVisible && HasText(window, "62%"));
+        Click(window, "Turn off Ninja mode");
+        Console.WriteLine("PASS tray clicks refresh all mode combinations except manual without Ninja");
         // The tray opens on the pointer's monitor. SystemParameters.WorkArea
         // describes only the primary display, which may be somewhere else.
         window.UpdateLayout();
