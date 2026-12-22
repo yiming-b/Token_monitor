@@ -52,6 +52,7 @@ struct Preferences: Codable {
     @Published var listHeight: CGFloat = 0
     @Published var maxListHeight: CGFloat = 600
     @Published var busy = Set<UUID>()
+    private var pendingRefresh = Set<UUID>()
     private var providers = [UUID: Provider]()
     private var last = Date.distantPast
     private var timer: AnyCancellable?
@@ -82,8 +83,13 @@ struct Preferences: Codable {
     }
     func refresh(force: Bool = false, only: UUID? = nil) {
         if only == nil { last = Date() }
-        for account in prefs.accounts where !busy.contains(account.id) && (only == nil || only == account.id) {
+        for account in prefs.accounts where only == nil || only == account.id {
             let id = account.id
+            if busy.contains(id) {
+                // Coalesce clicks during an existing read into one fresh check.
+                if force { pendingRefresh.insert(id) }
+                continue
+            }
             let provider = providers[id] ?? Provider()
             providers[id] = provider
             busy.insert(id)
@@ -105,6 +111,7 @@ struct Preferences: Codable {
                         old.error = error.localizedDescription
                         self.readings[id] = old
                     }
+                    if self.pendingRefresh.remove(id) != nil { self.refresh(force: true, only: id) }
                 }
             }
         }
@@ -113,6 +120,7 @@ struct Preferences: Codable {
         providers[id] = nil
         readings[id] = nil
         busy.remove(id)
+        pendingRefresh.remove(id)
     }
     func update(_ a: Account, verified: Object? = nil) {
         forget(a.id)

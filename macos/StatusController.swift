@@ -137,9 +137,13 @@ private final class UsagePanel: NSPanel {
             if let button = item.button {
                 menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.height : 0), in: button)
             }
-        } else if panel.isVisible && editor == nil {
-            panel.orderOut(nil)
-        } else { show() }
+        } else { primaryClick() }
+    }
+
+    private func primaryClick() {
+        if panel.isVisible && editor == nil { panel.orderOut(nil) }
+        else { show() }
+        if model.prefs.ninja == true || model.prefs.seconds > 0 { refresh() }
     }
 
     @objc private func refresh() { model.refresh(force: true) }
@@ -279,10 +283,38 @@ private final class UsagePanel: NSPanel {
         if model.utility != nil { model.utility = nil } else { model.editing = nil }
     }
 
+    private func testClickRefresh() async throws {
+        let file = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? fm.removeItem(at: file) }
+        let account = Account(source: .file, path: file.path)
+        model.prefs.accounts = [account]
+        for (ninja, seconds, used, expected) in [(false, 3600, 17, 83), (true, 0, 29, 71),
+                                                (true, 3600, 38, 62), (false, 0, 51, 62)] {
+            model.prefs.ninja = ninja
+            model.prefs.seconds = seconds
+            try JSONSerialization.data(withJSONObject: ["five_hour": ["used_percentage": used]]).write(to: file)
+            let wasVisible = panel.isVisible
+            primaryClick()
+            precondition(panel.isVisible != wasVisible)
+            precondition(model.busy.contains(account.id) == (ninja || seconds > 0))
+            for _ in 0..<100 where !model.busy.isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+            precondition(model.readings[account.id]?.windows.first?.remaining == Double(expected))
+            if panel.isVisible { panel.orderOut(nil) }
+        }
+        model.prefs.seconds = 3600
+        show()
+        primaryClick()
+        precondition(!panel.isVisible && model.busy.contains(account.id))
+        model.forget(account.id)
+        model.prefs = Preferences()
+        print("PASS menu bar clicks refresh all mode combinations except manual without Ninja")
+    }
+
     private func testPanel() async {
         setbuf(stdout, nil)
         try? await Task.sleep(nanoseconds: 350_000_000)
         precondition(!panel.isVisible && NSApp.activationPolicy() == .accessory && item.button?.image != nil)
+        try! await testClickRefresh()
         show()
         for (count, columns, rows) in [(1,1,1), (2,2,1), (3,3,1), (4,2,2), (5,3,2), (2,2,1)] {
             model.prefs.compact = true
