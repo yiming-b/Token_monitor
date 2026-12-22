@@ -30,6 +30,11 @@ struct Launcher {
     precondition(!Source.addable.contains(.gemini) && Source.gemini.isFile)
     let oldPrefs = try JSONDecoder().decode(Preferences.self, from: Data(#"{"accounts":[],"theme":"Light","compact":false,"pinned":false,"seconds":60}"#.utf8))
     precondition(oldPrefs.backgroundOpacity == 0.85 && oldPrefs.alwaysShowControls == nil)
+    precondition(oldPrefs.ninja == nil)
+    var ninjaPrefs = oldPrefs
+    ninjaPrefs.toggleNinja()
+    let saved = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(ninjaPrefs))
+    precondition(saved.ninja == true && !saved.pinned)
     _ = try render(WidgetSettings(model: model), "settings")
     _ = try render(FeedbackPanel(model: model), "feedback")
     model.prefs.alwaysShowControls = true

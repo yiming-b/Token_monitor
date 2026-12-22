@@ -31,6 +31,19 @@ extension Notification.Name {
     static let monitorDragged = Notification.Name("TokenMonitorDragged")
 }
 
+private struct NinjaMask: View {
+    var body: some View {
+        ZStack {
+            Circle()
+            Capsule().frame(width: 13, height: 5).blendMode(.destinationOut)
+            HStack(spacing: 4) {
+                Circle().frame(width: 2, height: 2)
+                Circle().frame(width: 2, height: 2)
+            }
+        }.frame(width: 17, height: 17).compositingGroup()
+    }
+}
+
 struct Dashboard: View {
     // AppKit's borderless menu uses the native image size when it builds
     // its button, independently of the SwiftUI label's frame.
@@ -57,7 +70,7 @@ struct Dashboard: View {
     @State private var checking = false
 
     var banner: some View {
-        HStack(spacing: tiny ? 5 : 10) {
+        HStack(spacing: tiny ? 1 : 10) {
             Menu {
                 Button("Add account") { model.editing = Account() }
                 Button("Settings") { model.utility = .settings }
@@ -80,12 +93,18 @@ struct Dashboard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(minWidth: 12, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: tiny ? 6 : 12, maxWidth: .infinity, maxHeight: .infinity)
             .overlay(DragSurface()).help("Drag to move Token Monitor")
             Button { model.prefs.compact.toggle() } label: {
                 Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
             }.help(compact ? "Detailed view" : "Compact view")
-            Button { model.prefs.pinned.toggle() } label: {
+            Button { model.prefs.toggleNinja() } label: {
+                NinjaMask().frame(width: 22, height: 24)
+                    .background(theme[4].opacity(model.prefs.ninja == true ? 0.35 : 0), in: RoundedRectangle(cornerRadius: 6))
+            }.help(model.prefs.ninja == true ? "Turn off Ninja mode" : "Ninja mode · Hide after 3 seconds")
+                .accessibilityLabel("Ninja mode, hide after 3 seconds")
+                .accessibilityValue(model.prefs.ninja == true ? "On" : "Off")
+            Button { model.prefs.togglePin() } label: {
                 Image(systemName: model.prefs.pinned ? "pin.fill" : "pin").frame(width: 22, height: 24)
             }.help(model.prefs.pinned ? "Unpin" : "Keep on top")
             Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark").frame(width: 22, height: 24) }

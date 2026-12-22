@@ -30,6 +30,7 @@ private final class UsagePanel: NSPanel {
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
     private var hideBanner: Task<Void, Never>?
+    private var dismissPanel: Task<Void, Never>?
     private var menusOpen = 0
     private var preferredCorner: NSPoint?
     private let positionKey = "TokenMonitor.panelTopLeft"
@@ -73,11 +74,15 @@ private final class UsagePanel: NSPanel {
                                                owner: panel, userInfo: nil))
             panel.hover = { [weak self] inside in self?.pointer(inside) }
             NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
-                .sink { [weak self] _ in self?.menusOpen += 1 }.store(in: &subscriptions)
+                .sink { [weak self] _ in
+                    self?.menusOpen += 1
+                    self?.dismissPanel?.cancel()
+                }.store(in: &subscriptions)
             NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)
                 .sink { [weak self] _ in
                     guard let self else { return }
                     self.menusOpen = max(0, self.menusOpen - 1)
+                    if self.menusOpen == 0 { self.scheduleDismissal() }
                     if !self.panel.frame.contains(NSEvent.mouseLocation) { self.pointer(false) }
                 }.store(in: &subscriptions)
         }
@@ -98,6 +103,9 @@ private final class UsagePanel: NSPanel {
             .sink { [weak self] _ in
                 if let self, self.panel.isVisible { self.layout() }
             }.store(in: &subscriptions)
+        model.$prefs.map { $0.ninja == true && !$0.pinned }.removeDuplicates().dropFirst()
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.scheduleDismissal() }
+            .store(in: &subscriptions)
         model.$editing.receive(on: RunLoop.main).sink { [weak self] account in
             self?.edit(account)
         }.store(in: &subscriptions)
@@ -151,6 +159,22 @@ private final class UsagePanel: NSPanel {
         if let editor { editor.makeKeyAndOrderFront(nil); return }
         layout()
         panel.makeKeyAndOrderFront(nil)
+        scheduleDismissal()
+    }
+
+    private func scheduleDismissal() {
+        dismissPanel?.cancel()
+        guard model.prefs.ninja == true, !model.prefs.pinned, panel.isVisible, menusOpen == 0 else { return }
+        dismissPanel = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+            guard let self, !Task.isCancelled, self.panel.isVisible, self.model.prefs.ninja == true,
+                  !self.model.prefs.pinned, self.editor == nil, self.menusOpen == 0 else { return }
+            if !self.testing && NSEvent.pressedMouseButtons != 0 {
+                self.scheduleDismissal()
+            } else {
+                self.panel.orderOut(nil)
+            }
+        }
     }
 
     private func pointer(_ inside: Bool) {
@@ -312,6 +336,22 @@ private final class UsagePanel: NSPanel {
             precondition(model.utility == nil && panel.isVisible)
         }
         print("PASS settings and feedback windows return to the widget")
+        model.prefs.togglePin()
+        model.prefs.toggleNinja()
+        precondition(!model.prefs.pinned && model.prefs.ninja == true)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        panel.orderOut(nil)
+        show()
+        try? await Task.sleep(nanoseconds: 2_400_000_000)
+        precondition(panel.isVisible)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        precondition(!panel.isVisible)
+        show()
+        model.prefs.togglePin()
+        precondition(model.prefs.ninja == false && model.prefs.pinned)
+        try? await Task.sleep(nanoseconds: 3_300_000_000)
+        precondition(panel.isVisible)
+        print("PASS three-second Ninja mode, reopening and pin override")
         panel.cancelOperation(nil)
         precondition(!panel.isVisible)
         print("PASS menu bar, silent launch, resizing, account editor and dismissal")

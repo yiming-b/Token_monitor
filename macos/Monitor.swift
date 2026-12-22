@@ -23,6 +23,15 @@ struct Preferences: Codable {
     var theme = Theme.light
     var compact = false
     var pinned = false
+    var ninja: Bool?
+    mutating func toggleNinja() {
+        ninja = ninja != true
+        if ninja == true { pinned = false }
+    }
+    mutating func togglePin() {
+        pinned.toggle()
+        if pinned { ninja = false }
+    }
     var seconds = 60 // zero for manual
     // Optional for preferences written before 0.11.
     var meterColors: MeterColors?
