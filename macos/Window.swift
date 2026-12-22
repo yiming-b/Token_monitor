@@ -32,15 +32,16 @@ extension Notification.Name {
 }
 
 private struct NinjaMask: View {
+    let theme: Theme
     var body: some View {
         ZStack {
             Circle()
-            Capsule().frame(width: 13, height: 5).blendMode(.destinationOut)
+            Capsule().fill(theme[1]).frame(width: 13, height: 5)
             HStack(spacing: 4) {
                 Circle().frame(width: 2, height: 2)
                 Circle().frame(width: 2, height: 2)
             }
-        }.frame(width: 17, height: 17).compositingGroup()
+        }.frame(width: 17, height: 17)
     }
 }
 
@@ -99,7 +100,7 @@ struct Dashboard: View {
                 Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
             }.help(compact ? "Detailed view" : "Compact view")
             Button { model.prefs.toggleNinja() } label: {
-                NinjaMask().frame(width: 22, height: 24)
+                NinjaMask(theme: theme).frame(width: 22, height: 24)
                     .background(theme[4].opacity(model.prefs.ninja == true ? 0.35 : 0), in: RoundedRectangle(cornerRadius: 6))
             }.help(model.prefs.ninja == true ? "Turn off Ninja mode" : "Ninja mode · Hide after 3 seconds")
                 .accessibilityLabel("Ninja mode, hide after 3 seconds")

@@ -62,6 +62,9 @@ struct Launcher {
     }
     let detail = try render(Dashboard(model: model), "detail")
     model.prefs.compact = true
+    model.prefs.ninja = true
+    _ = try render(Dashboard(model: model), "ninja")
+    model.prefs.ninja = false
     for theme in Theme.allCases {
         model.prefs.theme = theme
         let compact = try render(Dashboard(model: model), theme.rawValue)
