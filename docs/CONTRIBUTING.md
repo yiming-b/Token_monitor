@@ -79,7 +79,7 @@ advance the last successful timestamp. Explain the cause before applying the fix
 | Account setup | [AccountEditor.cs](../src/AccountEditor.cs), [Avatar.cs](../src/Avatar.cs) | [Editor.swift](../macos/Editor.swift), [Tools.swift](../macos/Tools.swift) |
 | Preferences, windows and percentages | [Model.cs](../src/Model.cs) | [Usage.swift](../macos/Usage.swift), [Monitor.swift](../macos/Monitor.swift) |
 | Codex, Claude and file readers | [Providers.cs](../src/Providers.cs), [ClaudeUsage.cs](../src/ClaudeUsage.cs), [ClaudeCli.cs](../src/ClaudeCli.cs) | [Providers.swift](../macos/Providers.swift), [ClaudeUsage.swift](../macos/ClaudeUsage.swift) |
-| GitHub release selection | [WindowsRelease.cs](../src/WindowsRelease.cs) | [Updates.swift](../macos/Updates.swift) |
+| Update selection, verification and installer cleanup | [WindowsRelease.cs](../src/WindowsRelease.cs), [MonitorMenu.cs](../src/MonitorMenu.cs) | [Updates.swift](../macos/Updates.swift) |
 
 Follow a refresh from the schedule or button to the provider and then the card. The provider converts a reported **used** percentage to **remaining** exactly once. A reset date is optional. The card can show a single window, including a monthly allowance. A reset passing on the local clock does not establish the new balance. Ask the provider again.
 
@@ -99,6 +99,8 @@ bash macos/package.sh
 ```
 
 On either platform, review `git status --short`, `git diff --stat` and `git diff --check`. Keep personal screenshots, profile directories, tokens, CLI logs and local settings out of commits and agent prompts. For an optional Windows check against your own logged-in CLI, pass `--codex-live` or `--claude-live` after `--`. The `--updates-live` flag checks GitHub without a provider login.
+
+The updater tests use stand-in installers to check verification and cleanup. On Windows, `dotnet run --project tests -- --download-test` downloads and verifies the latest stable MSI, then removes that temporary copy without running it.
 
 ## If you distribute a fork
 

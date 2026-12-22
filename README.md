@@ -2,18 +2,25 @@
 
 Check how much **Codex** and **Claude Code** usage you have left across your accounts. Token Monitor lives in the Windows system tray or the Mac menu bar. Pin it while you work, or turn on **Ninja mode** for a three-second glance.
 
+<p align="center">
+  <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4"><img src="docs/demo.webp" width="234" alt="Ten-second demo showing Codex and Claude Code usage, followed by a three-second glance in Ninja mode"></a><br>
+  <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4">Download the 10-second demo with sound (MP4)</a>
+</p>
+
 **Contents** &nbsp; [Install](#install) · [Prerequisites](#prerequisites) · [Quick start](#quick-start) · [Ninja mode](#ninja-mode) · [Views and settings](#views-and-settings) · [Other providers](#other-providers) · [Help](#help) · [Build and test](#build-and-test)
 
 ## Install
 
-**[Token Monitor 1.0.0](https://github.com/yiming-b/Token_monitor/releases/tag/v1.0.0)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.0/SHA256SUMS.txt)
+**[Token Monitor 1.0.1](https://github.com/yiming-b/Token_monitor/releases/tag/v1.0.1)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/SHA256SUMS.txt)
 
 | Download | Install and open | Where to click |
 | --- | --- | --- |
-| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.0/TokenMonitor-1.0.0-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the monitor icon near the clock. Check **^** for hidden icons. |
-| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.0/TokenMonitor-1.0.0-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the monitor icon in the menu bar at the top of your screen. |
+| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/TokenMonitor-1.0.1-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the monitor icon near the clock. Check **^** for hidden icons. |
+| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/TokenMonitor-1.0.1-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the monitor icon in the menu bar at the top of your screen. |
 
-The app starts quietly with no taskbar or Dock button. **Upgrading?** Quit the running copy before installing. Your cards and preferences stay on this computer.
+The app starts quietly with no taskbar or Dock button. Your cards and preferences stay on this computer.
+
+**Upgrading from 1.0.0 or earlier?** Quit the running copy and run the downloaded installer once. Starting with 1.0.1, choose **logo → Check for updates** and confirm the download. Token Monitor verifies the package, quits, and opens the system installer. Finish or cancel the installation and close the installer. Token Monitor then removes its temporary download and reopens.
 
 > Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your operating system may warn you or block installation.
 
@@ -41,7 +48,9 @@ Each percentage is the **allowance remaining** for the period shown. For example
 
 Hover over the panel and click the **mask** beside the grid/list button. The highlighted mask means Ninja mode is on. The panel hides after **three seconds**. Click the tray or menu bar icon whenever you want another look.
 
-Each opening starts a fresh three seconds. Background refresh keeps its usual schedule. Click the mask again to turn Ninja mode off, or click **Pin** to keep the panel open.
+Each opening starts a fresh three seconds. Click the mask again to turn Ninja mode off, or click **Pin** to keep the panel open.
+
+**Refresh on click** — Clicking the system tray or menu bar icon requests a fresh reading when Ninja mode is on or refresh is automatic. This applies whether the click shows or hides the panel. To check usage only on demand, turn Ninja mode off and choose **Manual**. The refresh arrow still works.
 
 <p align="center"><img src="docs/ninja.png" width="400" alt="Compact panel with the Ninja mask highlighted between the view switch and pin"></p>
 

@@ -57,6 +57,8 @@ Open a **new** PowerShell window. Run `codex --version` or `claude --version`. O
 
 Hover to reveal the banner and refresh controls. The compact panel resizes with the number of accounts.
 
+On both systems, a primary click on the tray or menu bar icon requests the same check as **Refresh** when Ninja mode is on or an automatic interval is set. This works when opening and hiding the panel. With Ninja mode off and **Manual** selected, clicking the icon leaves readings unchanged. Right-click opens the menu without a check. If a check is already running, repeated requests wait for one follow-up check.
+
 <img src="idle.png" width="118" alt="One Mac account with the controls hidden">
 
 <img src="compact-Light.png" width="360" alt="Three Windows accounts with the controls visible">
@@ -86,7 +88,7 @@ Start **Token Monitor** from the desktop or Start menu, then click its notificat
 - The line under the display name shows the provider and detected subscription tier when available. In **Edit**, choose a tier or type your own. This label has no effect on your actual account, billing or limits.
 - Drag a card to reorder it, including between rows in compact view. Drop to save, or press Escape to cancel. With the pencil focused, use **Ctrl+Up** and **Ctrl+Down** to move by row. In compact view, **Ctrl+Left** and **Ctrl+Right** move one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
-- Click the **clock** at the bottom to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. Manual mode reads once on open and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
+- Click the **clock** at the bottom to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. The app checks usage at startup and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
 - The panel opens near the bottom right of the screen. Drag the title bar to move it. Pin it to keep it visible while working in other apps.
 
 When a ChatGPT limit resets, **Refresh** reopens the connection to Codex. Token Monitor retries an expired report once and displays the new balance when Codex confirms it. A delayed reset can temporarily show a dash.
@@ -176,6 +178,14 @@ For other tiers, provide one or two windows with positive durations in minutes. 
   ]
 }
 ```
+
+## Updating the app
+
+Choose **Check for updates** in the logo menu. Token Monitor checks stable releases of this repository for your platform. From version 1.0.1 onward, confirming an available update downloads it to a private temporary folder and checks its SHA-256 digest against the matching GitHub release asset. If verification fails, the app leaves the current version running and offers to open GitHub Releases. The digest checks the download. Both packages remain unsigned.
+
+Windows uses Windows PowerShell to wait for the running app to quit, open the MSI, and wait for Windows Installer. On Mac, the app opens a separate Installer instance and waits for it to close. Follow the system prompts and close the installer when finished. The helper removes the temporary package and reopens the app, including after cancellation. It leaves files you downloaded yourself untouched.
+
+If your device blocks the helper or installer, follow your device’s software policy. For a manual update, quit the app, run the matching package from [Releases](https://github.com/yiming-b/Token_monitor/releases/latest), and reopen Token Monitor.
 
 ## Storage and removal
 
