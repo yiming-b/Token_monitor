@@ -9,6 +9,7 @@
 <key>CFBundleShortVersionString</key><string>VERSION_NUMBER</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
+<key>LSFileQuarantineEnabled</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
