@@ -27,10 +27,21 @@ static class Tests
             }
             return;
         }
-        if (args.Contains("--updates-live"))
+        if (args.Contains("--updates-live") || args.Contains("--download-test"))
         {
             var latest = WindowsRelease.LatestAsync().GetAwaiter().GetResult();
             Console.WriteLine($"GitHub returned {latest.Number} at {latest.Installer}");
+            if (args.Contains("--download-test"))
+            {
+                var file = latest.DownloadAsync(default).GetAwaiter().GetResult();
+                try
+                {
+                    Check(File.ReadAllText(file + ":Zone.Identifier").Contains("ZoneId=3"),
+                        "verified live package retains Internet origin");
+                }
+                finally { WindowsRelease.Cleanup(file); }
+                Check(!File.Exists(file), "download test removed its temporary package without installing");
+            }
             return;
         }
         TestReleases();
@@ -267,7 +278,7 @@ static class Tests
               {"tag_name":"v0.9.4","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.9.4-windows-x64.msi","state":"uploaded"}]},
               {"tag_name":"v1.1.0","draft":false,"prerelease":true,"assets":[{"name":"TokenMonitor-1.1.0-windows-x64.msi","state":"uploaded"}]},
               {"tag_name":"v0.11.0","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.11.0-macos-universal.pkg","state":"uploaded"}]},
-              {"tag_name":"v0.10.0","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.10.0-windows-x64.msi","state":"uploaded"}]},
+              {"tag_name":"v0.10.0","draft":false,"prerelease":false,"assets":[{"name":"TokenMonitor-0.10.0-windows-x64.msi","state":"uploaded","digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]},
               {"tag_name":"v1.2.0","draft":true,"prerelease":false,"assets":[{"name":"TokenMonitor-1.2.0-windows-x64.msi","state":"uploaded"}]}
             ]
             """u8.ToArray());
@@ -276,6 +287,34 @@ static class Tests
             "latest stable Windows installer across platform-specific releases");
         try { WindowsRelease.Latest("[]"u8.ToArray()); throw new Exception("Missing release accepted"); }
         catch (InvalidDataException) { Check(true, "missing MSI handled"); }
+        foreach (var bad in new[] { release, release with { Digest = null } })
+        {
+            try { bad.StageAsync("wrong"u8.ToArray(), default).GetAwaiter().GetResult(); throw new Exception("Accepted invalid digest"); }
+            catch (InvalidDataException) { Check(true, "reject mismatched or missing installer digest"); }
+        }
+        foreach (int result in new[] { 0, 1602 })
+        {
+            var staged = release.StageAsync("abc"u8.ToArray(), default).GetAwaiter().GetResult();
+            var name = @"Local\TokenMonitorTest-" + Guid.NewGuid().ToString("N");
+            using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, name);
+            var info = release.SupervisorStart(staged, name);
+            info.Environment.Remove("TM_APP");
+            // Keep the production verification and cleanup, substitute only the
+            // parent wait and installer. Never open a package during a test.
+            var dryRun = WindowsRelease.Supervisor
+                .Replace("$parent.WaitForExit(30000)", "$true")
+                .Replace("Start-Process -FilePath $package -Verb Open -PassThru",
+                    $"Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile -Command exit {result}' -PassThru")
+                .Replace("Add-Type -AssemblyName System.Windows.Forms", "throw")
+                .Replace("$installer.WaitForExit()", $"$installer.WaitForExit(); if ($installer.ExitCode -ne {result}) {{ throw 'Unexpected installer result' }}");
+            if (dryRun.Contains("-Verb Open") || dryRun.Contains("$parent.WaitForExit")) throw new Exception("Unexpected supervisor");
+            info.ArgumentList[^1] = dryRun;
+            info.RedirectStandardError = true;
+            using var helper = System.Diagnostics.Process.Start(info)!;
+            if (!helper.WaitForExit(15000) || helper.ExitCode != 0) throw new Exception("Supervisor failed " +
+                (helper.HasExited ? helper.StandardError.ReadToEnd() : "timeout"));
+            Check(ready.WaitOne(0) && !Directory.Exists(Path.GetDirectoryName(staged)), $"verified helper cleanup after exit {result}");
+        }
     }
 
     static Usage TestClaudeUsage()

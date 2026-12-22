@@ -75,6 +75,41 @@ sealed partial class Editor : Window
         error.Visibility = Visibility.Visible;
     }
 
+    public string? DownloadUpdate(WindowsRelease release)
+    {
+        PrepareWindow();
+        body.Children.Add(Text($"Downloading Token Monitor {release.Number}", 16, Ink, true));
+        body.Children.Add(Hint("The installer will open after the download is verified."));
+        body.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0, 14, 0, 12) });
+        var cancel = Button("Cancel", "Cancel download", Close);
+        cancel.HorizontalAlignment = HorizontalAlignment.Right;
+        cancel.IsCancel = true;
+        body.Children.Add(cancel);
+        var stop = new CancellationTokenSource();
+        Exception? failure = null;
+        string? package = null;
+        Closed += (_, _) => stop.Cancel();
+        Loaded += async (_, _) =>
+        {
+            try
+            {
+                var file = await release.DownloadAsync(stop.Token);
+                if (stop.IsCancellationRequested) WindowsRelease.Cleanup(file);
+                else package = file;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            catch (Exception ex) { failure = ex; }
+            finally
+            {
+                if (IsVisible) Close();
+                stop.Dispose();
+            }
+        };
+        ShowDialog();
+        if (failure != null) throw new IOException("Download failed.", failure);
+        return package;
+    }
+
     public void Feedback(Action openIssues)
     {
         PrepareWindow();

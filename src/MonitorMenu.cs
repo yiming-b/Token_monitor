@@ -121,6 +121,7 @@ sealed partial class MonitorWindow
     {
         if (checking) return;
         checking = true;
+        bool installing = false;
         try
         {
             var latest = await WindowsRelease.LatestAsync();
@@ -131,14 +132,20 @@ sealed partial class MonitorWindow
                 return;
             }
             if (MessageBox.Show(this, $"Token Monitor {latest.Number} is available. You have {WindowsRelease.Current}.\n\n" +
-                "Download the Windows installer from GitHub? Quit Token Monitor before installing.",
-                Title, MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
-                OpenLink(latest.Installer, WindowsRelease.Page);
+                "Download and verify the unsigned installer from GitHub? Token Monitor will quit, open Windows Installer, and reopen when it closes.",
+                Title, MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+            installing = true;
+            var package = new Editor(this, "Update Token Monitor").DownloadUpdate(latest);
+            if (package == null) return;
+            try { await latest.HandOffAsync(package); }
+            catch { WindowsRelease.Cleanup(package); throw; }
+            ExitRequested?.Invoke();
         }
         catch (Exception)
         {
             if (closed) return;
-            if (MessageBox.Show(this, "Couldn’t check for updates. Open GitHub Releases in your browser?",
+            var message = installing ? "Couldn’t prepare the verified installer." : "Couldn’t check for updates.";
+            if (MessageBox.Show(this, message + " Open GitHub Releases in your browser?",
                 Title, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                 OpenLink(WindowsRelease.Page, WindowsRelease.Page);
         }
