@@ -43,7 +43,8 @@ private final class UsagePanel: NSPanel {
         image.isTemplate = false
         for pixels in [20, 40] {
             guard let url = Bundle.main.url(forResource: "tray-\(variant)-\(pixels)", withExtension: "png"),
-                  let rep = NSBitmapImageRep(contentsOf: url) else { continue }
+                  let data = try? Data(contentsOf: url),
+                  let rep = NSBitmapImageRep(data: data) else { continue }
             rep.size = size
             image.addRepresentation(rep)
         }
