@@ -71,7 +71,7 @@ On both systems, a primary click on the tray or menu bar icon requests the same 
 - Finish sign-in in your browser and return to Token Monitor. If needed, choose **Open browser again** or **Copy link** when available. Keep the temporary link private. After verification, click **Add account** to start usage checks. Each new account has its own profile. Repeat to add another login.
 - Claude usage checks run in the background without opening an interactive Terminal. When upgrading from 0.9.2, keep your existing card and click **Refresh now** once. Signing in again is only necessary if Claude reports a login problem.
 - Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use **Settings** to choose a theme and cycle the window button to the pin to keep the panel on top.
-- Click the gearshift (manual) or clock (automatic) to switch modes. Control-click or right-click the switch for Settings. Click the circular arrow beside the gearshift to refresh immediately, or press **Command+R** in either mode.
+- Click the gearshift (manual) or clock (automatic) to switch modes. Control-click or right-click the switch for Settings. Click the circular arrow to the left of the gearshift to refresh immediately, or press **Command+R** in either mode.
 
 ### Upgrading from an earlier Mac version
 

@@ -76,7 +76,7 @@ The toolbar reads from left to right.
 | **••• More** | Add an account, open Settings, check for updates, send feedback, or quit. |
 | **Last refresh** | Shows the last successful check in hours and minutes. Choose a **12-hour** or **24-hour** clock in Settings. Drag this area to move the panel, even partly off the screen. |
 | **Gearshift / clock** | The gearshift means **manual** and the clock means **automatic**. Click to switch modes. Right-click (or Control-click on Mac) to choose an interval from **1 second to 1 hour**. |
-| **Circular arrow** | Refresh all accounts immediately. This button appears beside the gearshift in manual mode. |
+| **Circular arrow** | Refresh all accounts immediately. This button appears to the left of the gearshift in manual mode. The mode switch stays in place when the arrow disappears. |
 | **Grid / list** | Switch between detailed and compact views. Hover over a compact tile for details. |
 | **Window / mask / pin** | Cycle through [normal, Ninja, and pinned modes](#ninja-mode). |
 
@@ -84,7 +84,7 @@ The toolbar reads from left to right.
 
 **Keyboard shortcuts** — Press **F5** on Windows or **⌘R** on Mac to refresh immediately in either mode.
 
-| Manual · gearshift and refresh | Automatic · clock |
+| Manual · refresh and gearshift | Automatic · clock |
 | :---: | :---: |
 | <img src="docs/compact-Light.png" width="310" alt="Manual mode with a gearshift and refresh arrow"> | <img src="docs/auto.png" width="310" alt="Automatic mode with the clock switch"> |
 
