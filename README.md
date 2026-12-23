@@ -1,13 +1,13 @@
-# Token Monitor
+# <img src="src/Assets/monitor.png" width="40" alt=""> Token Monitor
 
-Check how much **Codex** and **Claude Code** usage you have left across your accounts. Token Monitor lives in the Windows system tray or the Mac menu bar. Pin it while you work, or turn on **Ninja mode** for a three-second glance.
-
-> **Unreleased preview** · This branch shows the proposed toolbar and installer changes. The demo video and downloads below are for the published 1.1.0 release, which still uses the monitor icon. Look for the **gold coin with a magnifying glass** in the preview. The screenshots show the preview build.
+See how much **Codex** and **Claude Code** usage you have left across multiple accounts in one panel. Open it from the Windows system tray or Mac menu bar. Pin it while you work or use **Ninja mode** for a three-second glance.
 
 <p align="center">
-  <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4"><img src="docs/demo.webp" width="234" alt="Ten-second demo showing Codex and Claude Code usage, followed by a three-second glance in Ninja mode"></a><br>
-  <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4">Download the 10-second demo with sound (MP4)</a>
+  <a href="docs/demo.mp4?raw=true"><img src="docs/demo.webp" width="800" alt="Token Monitor shows three sample accounts. Claude Code has 8% left this week. The grid switches to compact view. Ninja mode hides the panel after three seconds, and a click on the gold coin brings it back."></a><br>
+  <a href="docs/demo.mp4?raw=true"><strong>Watch the 20-second demo with sound</strong> (MP4)</a>
 </p>
+
+> **Unreleased preview** · The demo and screenshots show the new toolbar and gold coin icon with sample accounts. The installers below are for **1.1.0**, which still uses the monitor icon.
 
 **Contents** &nbsp; [Install](#install) · [Prerequisites](#prerequisites) · [Quick start](#quick-start) · [Ninja mode](#ninja-mode) · [Views and settings](#views-and-settings) · [Other providers](#other-providers) · [Help](#help) · [Build and test](#build-and-test)
 
@@ -52,7 +52,7 @@ Each percentage is the **allowance remaining** for the period shown. For example
 
 ## Ninja mode
 
-Click the **window button** at the far right of the toolbar. Each click advances to the next mode. The icon shows which one is active.
+In normal mode, click the **window outline** at the far right of the toolbar. When it changes to a **mask**, Ninja mode is on. Click the gold coin in the tray or menu bar for a fresh three-second look at all your accounts.
 
 | Normal · outlined window | Ninja · mask | Pinned · pin |
 | :---: | :---: | :---: |
@@ -63,11 +63,12 @@ Click the **window button** at the far right of the toolbar. Each click advances
 
 ## Views and settings
 
-| Detailed view · account names and reset times | Compact view · the same accounts in less space |
-| :---: | :---: |
-| <img src="docs/preview.png" width="330" alt="Detailed view with three sample accounts"> | <img src="docs/compact-Light.png" width="330" alt="Compact light theme"><br><br><img src="docs/compact-Midnight.png" width="330" alt="Compact Midnight theme"> |
+Click the **grid** to fit your accounts into a row of tiles. Click the **list** to bring back names and reset times.
 
-*Previews use simulated accounts. Click any image to see it at full size.*
+| Windows | macOS |
+| :---: | :---: |
+| <img src="docs/preview.png" width="320" alt="Windows detailed view with two Codex accounts and one Claude Code account"> | <img src="docs/mac-detail.png" width="300" alt="Mac detailed view showing the plan, remaining allowance and reset times for each account"> |
+| <img src="docs/compact-Midnight.png" width="320" alt="Windows compact view in the Midnight theme"> | <img src="docs/mac-Light.png" width="300" alt="Mac compact view in the Light theme"> |
 
 The toolbar reads from left to right.
 
@@ -75,8 +76,8 @@ The toolbar reads from left to right.
 | --- | --- |
 | **••• More** | Add an account, open Settings, check for updates, send feedback, or quit. |
 | **Last refresh** | Shows the last successful check in hours and minutes. Choose a **12-hour** or **24-hour** clock in Settings. Drag this area to move the panel, even partly off the screen. |
-| **Gearshift / clock** | The gearshift means **manual** and the clock means **automatic**. Click to switch modes. Right-click (or Control-click on Mac) to choose an interval from **1 second to 1 hour**. |
 | **Circular arrow** | Refresh all accounts immediately. This button appears to the left of the gearshift in manual mode. The mode switch stays in place when the arrow disappears. |
+| **Gearshift / clock** | The gearshift means **manual** and the clock means **automatic**. Click to switch modes. Right-click (or Control-click on Mac) to choose an interval from **1 second to 1 hour**. |
 | **Grid / list** | Switch between detailed and compact views. Hover over a compact tile for details. |
 | **Window / mask / pin** | Cycle through [normal, Ninja, and pinned modes](#ninja-mode). |
 

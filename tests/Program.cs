@@ -377,7 +377,9 @@ static class Tests
             new("alex@studio.example", "team"));
         cards[2].Render(new([new(43200, 100, now.AddDays(29).AddHours(20))], now, "free"), null,
             new("alex@example.com", "free"));
-        window.UpdateStamp(now.LocalDateTime);
+        // Keep the clock consistent across demo captures. Reset timers still use live offsets.
+        var previewTime = DateTime.Today.AddHours(13).AddMinutes(35);
+        window.UpdateStamp(previewTime);
         Layout();
         Layout();
         Check(cards.All(card => Descendants(card).OfType<System.Windows.Controls.Button>()
@@ -461,7 +463,7 @@ static class Tests
             foreach (var card in Descendants(root).OfType<UsageCard>())
                 card.Render(new([new(300, 71, now.AddHours(2)), new(10080, 90, now.AddDays(2))], now, "team"), null,
                     new("example@studio.example", "team"));
-            window.UpdateStamp(now.LocalDateTime);
+            window.UpdateStamp(previewTime);
             SavePreview($"tiles-{count}");
             Check(window.Width == width && Descendants(root).OfType<UsageCard>().All(c =>
                 count == 1 ? c.ActualWidth > 200 && c.ActualHeight == 114 : c.ActualWidth is >= 113 and <= 115 && Math.Abs(c.ActualHeight - c.ActualWidth) < 1),
