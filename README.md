@@ -11,16 +11,20 @@ Check how much **Codex** and **Claude Code** usage you have left across your acc
 
 ## Install
 
-**[Token Monitor 1.0.1](https://github.com/yiming-b/Token_monitor/releases/tag/v1.0.1)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/SHA256SUMS.txt)
+**[Token Monitor 1.1.0](https://github.com/yiming-b/Token_monitor/releases/tag/v1.1.0)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/SHA256SUMS.txt)
 
 | Download | Install and open | Where to click |
 | --- | --- | --- |
-| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/TokenMonitor-1.0.1-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the monitor icon near the clock. Check **^** for hidden icons. |
-| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/TokenMonitor-1.0.1-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the monitor icon in the menu bar at the top of your screen. |
+| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the monitor icon near the clock. Check **^** for hidden icons. |
+| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the monitor icon in the menu bar at the top of your screen. |
 
 The app starts quietly with no taskbar or Dock button. Your cards and preferences stay on this computer.
 
-**Upgrading from 1.0.0 or earlier?** Quit the running copy and run the downloaded installer once. Starting with 1.0.1, choose **logo → Check for updates** and confirm the download. Token Monitor verifies the package, quits, and opens the system installer. Finish or cancel the installation and close the installer. Token Monitor then removes its temporary download and reopens.
+> **Can’t find the panel?** Right-click the Token Monitor icon in the Windows system tray or Mac menu bar and choose **Reset location**. On Mac, Control-click also works. The panel returns to the icon’s screen.
+
+**Updates** — Token Monitor checks GitHub once at startup and only prompts when a newer stable version is available. You decide whether to install it. To disable the check, open **••• → Settings** and clear **Check for updates on startup**. You can still choose **••• → Check for updates** at any time.
+
+**Upgrading from an earlier version?** In 1.0.1, use the monitor logo → **Check for updates**. In 1.0.0 or earlier, quit the app and run the new installer. See the [update guide](docs/REFERENCE.md#updating-the-app) for details.
 
 > Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your operating system may warn you or block installation.
 
@@ -37,8 +41,8 @@ Install only the command-line tool for the account you want to track. Your brows
 
 ## Quick start
 
-1. **Open the panel** from the system tray or menu bar. Hover over it to reveal the controls. If Windows already shows your Codex account with readings, you can skip ahead to [views and settings](#views-and-settings).
-2. **Click the monitor logo at the top left → Add account.** On an empty Mac panel, you can also click **Add account** directly.
+1. **Open the panel** from the system tray or menu bar. The toolbar stays visible while the panel is open. If Windows already shows your Codex account with readings, you can skip ahead to [views and settings](#views-and-settings).
+2. **Click the three dots (•••) at the top left → Add account.** On an empty Mac panel, you can also click **Add account** directly.
 3. **Choose ChatGPT · Codex or Claude Code.** Click the sign-in button and finish in your browser. Windows also lets you reuse a login already on this PC.
 4. **Return to Token Monitor** and confirm **Add account** if prompted. Leave the display name blank to use the sign-in email when available. Repeat for another account.
 
@@ -46,13 +50,14 @@ Each percentage is the **allowance remaining** for the period shown. For example
 
 ## Ninja mode
 
-Hover over the panel and click the **mask** beside the grid/list button. The highlighted mask means Ninja mode is on. The panel hides after **three seconds**. Click the tray or menu bar icon whenever you want another look.
+Click the **window button** between the view switch and **×**. Each click advances to the next mode. The icon shows which one is active.
 
-Each opening starts a fresh three seconds. Click the mask again to turn Ninja mode off, or click **Pin** to keep the panel open.
+| Normal · outlined window | Ninja · mask | Pinned · pin |
+| :---: | :---: | :---: |
+| <img src="docs/compact-Light.png" width="260" alt="Normal mode with a window outline"> | <img src="docs/ninja.png" width="260" alt="Ninja mode with a mask"> | <img src="docs/pinned.png" width="260" alt="Pinned mode with a pin"> |
+| Click away to hide the panel. | The panel hides after **three seconds**. Click the tray or menu bar icon for another look. | The panel stays on top. Click the pin to return to normal. |
 
-**Refresh on click** — Clicking the system tray or menu bar icon requests a fresh reading when Ninja mode is on or refresh is automatic. This applies whether the click shows or hides the panel. To check usage only on demand, turn Ninja mode off and choose **Manual**. The refresh arrow still works.
-
-<p align="center"><img src="docs/ninja.png" width="400" alt="Compact panel with the Ninja mask highlighted between the view switch and pin"></p>
+**Refresh on click** — Clicking the tray or menu bar icon requests fresh usage in Ninja mode or when automatic refresh is on. This applies when showing or hiding the panel. For manual checks only, select normal or pinned mode and turn off automatic refresh.
 
 ## Views and settings
 
@@ -64,19 +69,27 @@ Each opening starts a fresh three seconds. Click the mask again to turn Ninja mo
 
 | To do this | Use this control |
 | --- | --- |
-| Change layout | Click the grid/list button. Hover over a compact tile for account details. |
-| Change the appearance | Open **logo → Settings**. Choose a theme, meter colors, and background transparency. Enable **Always show the banner and refresh controls** to keep both bars visible. |
-| Refresh now | Click the circular arrow or press **F5** on Windows or **⌘R** on Mac. |
-| Set the schedule | Click the clock. Choose manual refresh or an interval from **1 second to 1 hour**. Providers may limit how often they report new data. |
-| Edit or reorder | Hover over a card and click the pencil to change its name, tier label, or photo. Drag cards to reorder. Drag the banner to move the panel. |
-| Hide, update, or quit | **×** hides the panel. The logo menu offers **Check for updates** and **Exit** or **Quit**. |
+The toolbar reads from left to right.
+
+| Control | How to use it |
+| --- | --- |
+| **••• More** | Add an account, refresh now, open Settings, check for updates, send feedback, or quit. |
+| **Last refresh** | Shows the last successful check in hours and minutes. Choose a **12-hour** or **24-hour** clock in Settings. Drag this area to move the panel, even partly off the screen. |
+| **Clock / circular arrow** | The clock means **automatic** and the arrow means **manual**. Click to switch. Right-click (or Control-click on Mac) for Settings. Choose **1 second to 1 hour**. The app remembers your interval when you switch back. |
+| **Grid / list** | Switch between detailed and compact views. Hover over a compact tile for details. |
+| **Window / mask / pin** | Cycle through [normal, Ninja, and pinned modes](#ninja-mode). |
+| **×** | Hide the panel. Automatic refresh continues in the background. |
+
+**Refresh immediately** with **••• → Refresh now**, **F5** on Windows, or **⌘R** on Mac. The toolbar clock and arrow change the schedule.
+
+**Customize** colors, transparency, and theme in **••• → Settings**. Hover over a card and click its pencil to change the name, tier label, or photo. Drag cards to reorder them.
 
 <details>
-<summary>See the logo menu and Settings window</summary>
+<summary>See the More menu and Settings window</summary>
 
-| Logo menu | Appearance and refresh |
+| More menu | Appearance and refresh |
 | :---: | :---: |
-| <img src="docs/icon-menu.png" width="210" alt="Logo menu with Settings"> | <img src="docs/settings.png" width="360" alt="Theme, meter colors, transparency, and refresh settings"> |
+| <img src="docs/icon-menu.png" width="210" alt="More menu with Settings"> | <img src="docs/settings.png" width="360" alt="Theme, meter colors, transparency, and refresh settings"> |
 
 </details>
 
@@ -87,16 +100,16 @@ Each opening starts a fresh three seconds. Click the mask again to turn Ninja mo
 1. Save [example-usage.json](docs/example-usage.json) using GitHub’s **Download raw file** button.
 2. Choose **Add account → Other provider** on Windows or **Add account → Local JSON** on Mac. Select the saved file.
 3. The example has **24% used** for five hours and **61% used** for the week. The card shows **76%** and **39%** remaining.
-4. Change the first `used_percentage` from `24` to `40`, save the file, and click **Refresh**. The five-hour reading changes to **60%**.
+4. Change the first `used_percentage` from `24` to `40`, save the file, and choose **••• → Refresh now**. The five-hour reading changes to **60%**.
 
 Keep passwords, API keys, and access tokens out of the file. For automatic updates, see the [file format and exporter instructions](docs/REFERENCE.md#local-usage-files).
 
 ## Help
 
 - **A limit shows a dash.** A reading may be missing or past its reset time. Refresh to request a new one. The app waits for a confirmed value after a reset.
-- **The Claude timestamp hasn’t changed.** It shows the last successful reading. Check the card for a warning and see [provider troubleshooting](docs/REFERENCE.md#provider-details).
+- **A reading looks stale.** Last refresh shows the most recent successful check across accounts. A provider may reuse a cached reading or delay an update. Check the card for a warning and see [provider troubleshooting](docs/REFERENCE.md#provider-details).
 - **Where is my data?** Profiles and settings stay on this computer. Removing a card leaves its login on disk. See [storage and removal](docs/REFERENCE.md#storage-and-removal).
-- **Have a suggestion?** Choose **logo → Send feedback** to copy `yiming.bian1217@gmail.com` or visit [GitHub Issues](https://github.com/yiming-b/Token_monitor/issues). Comments are public. Hide personal information in screenshots and keep sign-in links private.
+- **Have a suggestion?** Choose **••• → Send feedback** to copy `yiming.bian1217@gmail.com` or visit [GitHub Issues](https://github.com/yiming-b/Token_monitor/issues). Comments are public. Hide personal information in screenshots and keep sign-in links private.
 
 ## Build and test
 

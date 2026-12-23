@@ -21,7 +21,7 @@ Open **PowerShell**. Follow the instructions for the account you want to add.
 - **ChatGPT** — Follow [OpenAI’s Windows installation steps](https://github.com/openai/codex#installation) for the Codex CLI. If you already have Node.js and npm, you can use `npm install -g @openai/codex`.
 - **Claude Code** — Run `winget install Anthropic.ClaudeCode` or follow [Anthropic’s Windows instructions](https://code.claude.com/docs/en/quickstart).
 
-Open a **new** PowerShell window. Run `codex --version` or `claude --version`. Once you see a version number, reopen Token Monitor and choose **Add account** from the logo menu. If Windows cannot find the command, check that your tool is available on PATH.
+Open a **new** PowerShell window. Run `codex --version` or `claude --version`. Once you see a version number, reopen Token Monitor and choose **Add account** from the **•••** menu. If Windows cannot find the command, check that your tool is available on PATH.
 
 ### Set up ChatGPT and Codex on Mac
 
@@ -55,11 +55,11 @@ Open a **new** PowerShell window. Run `codex --version` or `claude --version`. O
 
 ## Managing accounts and the panel
 
-Hover to reveal the banner and refresh controls. The compact panel resizes with the number of accounts.
+The toolbar stays visible. Drag **Last refresh** to move the panel. To recover it after dragging off-screen or disconnecting a display, right-click the Windows tray icon or Mac menu bar icon and choose **Reset location**.
 
-On both systems, a primary click on the tray or menu bar icon requests the same check as **Refresh** when Ninja mode is on or an automatic interval is set. This works when opening and hiding the panel. With Ninja mode off and **Manual** selected, clicking the icon leaves readings unchanged. Right-click opens the menu without a check. If a check is already running, repeated requests wait for one follow-up check.
+On both systems, a primary click on the tray or menu bar icon requests the same check as **Refresh now** when Ninja mode is on or an automatic interval is set. This works when opening and hiding the panel. With Ninja mode off and **Manual** selected, clicking the icon leaves readings unchanged. Right-click opens the menu without a check. If a check is already running, repeated requests wait for one follow-up check.
 
-<img src="idle.png" width="118" alt="One Mac account with the controls hidden">
+<img src="idle.png" width="210" alt="One Mac account in manual mode with a 12-hour clock">
 
 <img src="compact-Light.png" width="360" alt="Three Windows accounts with the controls visible">
 
@@ -67,10 +67,9 @@ On both systems, a primary click on the tray or menu bar icon requests the same 
 
 - A fresh installation starts empty. Choose **Add account**, select **ChatGPT · Codex** or **Claude Code**, and click the provider’s sign-in button. If the button is missing, follow the installation steps above.
 - Finish sign-in in your browser and return to Token Monitor. If needed, choose **Open browser again** or **Copy link** when available. Keep the temporary link private. After verification, click **Add account** to start usage checks. Each new account has its own profile. Repeat to add another login.
-- Claude usage checks run in the background without opening an interactive Terminal. When upgrading from 0.9.2, keep your existing card and click **Refresh** once. Signing in again is only necessary if Claude reports a login problem.
-- Drag the title or the space between the logo and view switch in narrow layouts to move the panel. Your position is remembered. Right-click the menu bar icon and choose **Reset panel position** to return it below the icon.
-- Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use **Settings** to choose a theme and the pin to keep the window on top.
-- Use the clock for manual refresh or a 1–3,600 second interval. Click the arrow or press **Command+R** to refresh now.
+- Claude usage checks run in the background without opening an interactive Terminal. When upgrading from 0.9.2, keep your existing card and click **Refresh now** once. Signing in again is only necessary if Claude reports a login problem.
+- Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use **Settings** to choose a theme and cycle the window button to the pin to keep the panel on top.
+- Click the clock or circular arrow to switch refresh modes. Control-click or right-click that button for Settings. Choose **••• → Refresh now** or press **Command+R** to refresh immediately.
 
 ### Upgrading from an earlier Mac version
 
@@ -82,16 +81,16 @@ Older versions offered **Connect tracking** to add an optional usage line inside
 
 Start **Token Monitor** from the desktop or Start menu, then click its notification area icon. The gadget starts with the default Codex profile and a one-minute refresh interval.
 
-- Use **Add account** in the icon menu to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
+- Use **Add account** in the **•••** menu to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
 - Leave **Display name** blank to use the sign-in email reported by Codex or Claude Code. Numbered defaults such as **ChatGPT_1** become fallbacks when no email is available. Custom labels take precedence.
 - Hover over a card or tab to its **pencil** to edit or remove it. Removing a card leaves the login intact. Clear the name or tier override to return to automatic detection.
 - The line under the display name shows the provider and detected subscription tier when available. In **Edit**, choose a tier or type your own. This label has no effect on your actual account, billing or limits.
 - Drag a card to reorder it, including between rows in compact view. Drop to save, or press Escape to cancel. With the pencil focused, use **Ctrl+Up** and **Ctrl+Down** to move by row. In compact view, **Ctrl+Left** and **Ctrl+Right** move one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
-- Click the **clock** at the bottom to choose manual mode or an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow or press **F5** at any time. The app checks usage at startup and after account edits. In-flight refreshes never overlap. Very short intervals can trigger provider throttling.
-- The panel opens near the bottom right of the screen. Drag the title bar to move it. Pin it to keep it visible while working in other apps.
+- Click the clock or circular arrow to switch between automatic and manual refresh. Right-click it to set an interval of 1–3,600 whole seconds or 1–60 whole minutes. Press **F5** or choose **••• → Refresh now** at any time. The app checks usage at startup and after account edits. In-flight refreshes never overlap. Short intervals can trigger provider throttling.
+- The default position is near the bottom right of the screen. To keep the panel above other windows, click the window mode button until you see the pin.
 
-When a ChatGPT limit resets, **Refresh** reopens the connection to Codex. Token Monitor retries an expired report once and displays the new balance when Codex confirms it. A delayed reset can temporarily show a dash.
+When a ChatGPT limit resets, **Refresh now** reopens the connection to Codex. Token Monitor retries an expired report once and displays the new balance when Codex confirms it. A delayed reset can temporarily show a dash.
 
 The percentages reflect subscription rate limits. These limits can vary by model and plan, so the app does not infer an exact token count. A dash means the window is unavailable or has passed its reset time. After a failed check, any previous reading carries a warning and its original timestamp.
 
@@ -117,7 +116,7 @@ The gadget asks the local [Codex app server](https://developers.openai.com/codex
 
 Startup and manual refresh run Claude Code’s built-in [`/usage` command](https://code.claude.com/docs/en/commands) for a signed-in subscription. The app keeps command output in memory. Automatic refresh checks for newer status-line readings at the selected interval and normally runs the CLI usage check at most once every five minutes, or after a reported reset.
 
-The time beside Refresh indicates when Claude last reported usage. With multiple Claude accounts, it shows the oldest reading. If the CLI is offline, needs setup, or displays an unsupported format, the app keeps the last successful timestamp and marks expired limits unavailable. It never assumes an expired limit is full. The parser expects English labels for the current session and all-model weekly allowance.
+**Last refresh** is the time of the last successful check for any account. Claude can return a cached snapshot during scheduled checks. If the CLI is offline, needs setup, or displays an unsupported format, the app keeps the last successful timestamp and marks expired limits unavailable. It never assumes an expired limit is full. The parser expects English labels for the current session and all-model weekly allowance.
 
 #### Mac usage checks
 
@@ -131,7 +130,7 @@ From 0.9.4, Windows uses the same background [print mode](https://code.claude.co
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
-3. Usage checks start automatically. To check again, click **Refresh**. If a check fails, follow the message on the card. For a comparison, choose **Pencil → Open Claude Code** and run `/usage` in the matching profile.
+3. Usage checks start automatically. To check again, click **Refresh now**. If a check fails, follow the message on the card. For a comparison, choose **Pencil → Open Claude Code** and run `/usage` in the matching profile.
 
 **If you see API Usage Billing**, close that session and launch a fresh one from the card. A custom API gateway can take priority over a browser login. Token Monitor checks for a Claude subscription login and uses [session-specific settings](https://code.claude.com/docs/en/settings) for its Claude commands. These select Anthropic’s first-party endpoint and clear gateway credentials, custom headers and model overrides in the child process. Managed settings still apply. Your normal terminal and global gateway configuration stay unchanged.
 
@@ -181,7 +180,7 @@ For other tiers, provide one or two windows with positive durations in minutes. 
 
 ## Updating the app
 
-Choose **Check for updates** in the logo menu. Token Monitor checks stable releases of this repository for your platform. From version 1.0.1 onward, confirming an available update downloads it to a private temporary folder and checks its SHA-256 digest against the matching GitHub release asset. If verification fails, the app leaves the current version running and offers to open GitHub Releases. The digest checks the download. Both packages remain unsigned.
+The default setting checks GitHub once per launch. Turn it off in **••• → Settings → Check for updates on startup**. An unavailable network or a current version produces no startup message. Choose **••• → Check for updates** for an explicit result. Token Monitor checks stable releases of this repository for your platform. From version 1.0.1 onward, confirming an available update downloads it to a private temporary folder and checks its SHA-256 digest against the matching GitHub release asset. If verification fails, the app leaves the current version running and offers to open GitHub Releases. The digest checks the download. Both packages remain unsigned.
 
 Windows uses Windows PowerShell to wait for the running app to quit, open the MSI, and wait for Windows Installer. On Mac, the app opens a separate Installer instance and waits for it to close. Follow the system prompts and close the installer when finished. The helper removes the temporary package and reopens the app, including after cancellation. It leaves files you downloaded yourself untouched.
 
@@ -195,7 +194,7 @@ If your device blocks the helper or installer, follow your device’s software p
 
 ## Sharing feedback
 
-Select **Send feedback** from the logo menu. Copy the address into your email app, or open GitHub Issues to find a discussion or start a new one. Include your operating system, app version and steps to reproduce a problem. The feedback window never sends anything automatically.
+Select **Send feedback** from the **•••** menu. Copy the address into your email app, or open GitHub Issues to find a discussion or start a new one. Include your operating system, app version and steps to reproduce a problem. The feedback window never sends anything automatically.
 
 <img src="feedback.png" width="360" alt="Feedback window with email and GitHub options">
 
