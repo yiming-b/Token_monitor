@@ -57,6 +57,8 @@ Open a **new** PowerShell window. Run `codex --version` or `claude --version`. O
 
 The toolbar stays visible. Drag **Last refresh** to move the panel. To recover it after dragging off-screen or disconnecting a display, right-click the Windows tray icon or Mac menu bar icon and choose **Reset location**.
 
+In **Settings**, appearance changes show up immediately in the open widget. Save commits them. Cancel, Escape or closing the window restores the saved appearance.
+
 On both systems, a primary click on the tray or menu bar icon requests the same check as **Refresh now** when Ninja mode is on or an automatic interval is set. This works when opening and hiding the panel. With Ninja mode off and **Manual** selected, clicking the icon leaves readings unchanged. Right-click opens the menu without a check. If a check is already running, repeated requests wait for one follow-up check.
 
 <img src="idle.png" width="210" alt="One Mac account in manual mode with a 12-hour clock">
@@ -69,7 +71,7 @@ On both systems, a primary click on the tray or menu bar icon requests the same 
 - Finish sign-in in your browser and return to Token Monitor. If needed, choose **Open browser again** or **Copy link** when available. Keep the temporary link private. After verification, click **Add account** to start usage checks. Each new account has its own profile. Repeat to add another login.
 - Claude usage checks run in the background without opening an interactive Terminal. When upgrading from 0.9.2, keep your existing card and click **Refresh now** once. Signing in again is only necessary if Claude reports a login problem.
 - Use the grid/list control to switch layouts. Hover to see the account name and exact reset times, and double-click a card or use its pencil to edit it. Photos are center-cropped to a 128 × 128 square. Drag cards to reorder. Use **Settings** to choose a theme and cycle the window button to the pin to keep the panel on top.
-- Click the clock or circular arrow to switch refresh modes. Control-click or right-click that button for Settings. Choose **••• → Refresh now** or press **Command+R** to refresh immediately.
+- Click the gearshift (manual) or clock (automatic) to switch modes. Control-click or right-click the switch for Settings. Click the circular arrow beside the gearshift to refresh immediately, or press **Command+R** in either mode.
 
 ### Upgrading from an earlier Mac version
 
@@ -87,7 +89,7 @@ Click the Token Monitor icon in the notification area. If it is missing, launch 
 - The line under the display name shows the provider and detected subscription tier when available. In **Edit**, choose a tier or type your own. This label has no effect on your actual account, billing or limits.
 - Drag a card to reorder it, including between rows in compact view. Drop to save, or press Escape to cancel. With the pencil focused, use **Ctrl+Up** and **Ctrl+Down** to move by row. In compact view, **Ctrl+Left** and **Ctrl+Right** move one place.
 - Choose **Choose photo…** to select a PNG, JPEG or BMP. Drag the photo and zoom to frame it, then select **Use photo** and **Save**. Only the square 128 × 128 copy is saved locally. **Reset icon** restores the provider logo.
-- Click the clock or circular arrow to switch between automatic and manual refresh. Right-click it to set an interval of 1–3,600 whole seconds or 1–60 whole minutes. Press **F5** or choose **••• → Refresh now** at any time. The app checks usage at startup and after account edits. In-flight refreshes never overlap. Short intervals can trigger provider throttling.
+- Click the gearshift (manual) or clock (automatic) to switch refresh modes. Right-click it to set an interval of 1–3,600 whole seconds or 1–60 whole minutes. Click the circular arrow in manual mode or press **F5** in either mode. The app checks usage at startup and after account edits. In-flight refreshes never overlap. Short intervals can trigger provider throttling.
 - The default position is near the bottom right of the screen. To keep the panel above other windows, click the window mode button until you see the pin.
 
 When a ChatGPT limit resets, **Refresh now** reopens the connection to Codex. Token Monitor retries an expired report once and displays the new balance when Codex confirms it. A delayed reset can temporarily show a dash.

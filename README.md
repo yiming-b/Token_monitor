@@ -2,7 +2,7 @@
 
 Check how much **Codex** and **Claude Code** usage you have left across your accounts. Token Monitor lives in the Windows system tray or the Mac menu bar. Pin it while you work, or turn on **Ninja mode** for a three-second glance.
 
-> **Unreleased preview** · This branch shows the proposed toolbar and installer changes. The demo video and downloads below are for the published 1.1.0 release. The screenshots use the preview build.
+> **Unreleased preview** · This branch shows the proposed toolbar and installer changes. The demo video and downloads below are for the published 1.1.0 release, which still uses the monitor icon. Look for the **eye with a gold coin** in the preview. The screenshots show the preview build.
 
 <p align="center">
   <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4"><img src="docs/demo.webp" width="234" alt="Ten-second demo showing Codex and Claude Code usage, followed by a three-second glance in Ninja mode"></a><br>
@@ -17,8 +17,8 @@ Check how much **Codex** and **Claude Code** usage you have left across your acc
 
 | Download | Install and open | Where to click |
 | --- | --- | --- |
-| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the monitor icon near the clock. Check **^** for hidden icons. |
-| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the monitor icon in the menu bar at the top of your screen. |
+| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the Token Monitor icon near the clock. Check **^** for hidden icons. |
+| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the Token Monitor icon in the menu bar at the top of your screen. |
 
 The app starts quietly with no taskbar or Dock button. Your cards and preferences stay on this computer.
 
@@ -73,17 +73,22 @@ The toolbar reads from left to right.
 
 | Control | How to use it |
 | --- | --- |
-| **••• More** | Add an account, refresh now, open Settings, check for updates, send feedback, or quit. |
+| **••• More** | Add an account, open Settings, check for updates, send feedback, or quit. |
 | **Last refresh** | Shows the last successful check in hours and minutes. Choose a **12-hour** or **24-hour** clock in Settings. Drag this area to move the panel, even partly off the screen. |
-| **Clock / circular arrow** | The clock means **automatic** and the arrow means **manual**. Click to switch. Right-click (or Control-click on Mac) for Settings. Choose **1 second to 1 hour**. The app remembers your interval when you switch back. |
+| **Gearshift / clock** | The gearshift means **manual** and the clock means **automatic**. Click to switch modes. Right-click (or Control-click on Mac) to choose an interval from **1 second to 1 hour**. |
+| **Circular arrow** | Refresh all accounts immediately. This button appears beside the gearshift in manual mode. |
 | **Grid / list** | Switch between detailed and compact views. Hover over a compact tile for details. |
 | **Window / mask / pin** | Cycle through [normal, Ninja, and pinned modes](#ninja-mode). |
 
 **Hide the panel** by clicking the tray or menu bar icon again, even when pinned. Automatic refresh continues while the panel is hidden.
 
-**Refresh immediately** with **••• → Refresh now**, **F5** on Windows, or **⌘R** on Mac. The toolbar clock and arrow change the schedule.
+**Keyboard shortcuts** — Press **F5** on Windows or **⌘R** on Mac to refresh immediately in either mode.
 
-**Customize** colors, transparency, and theme in **••• → Settings**. Hover over a card and click its pencil to change the name, tier label, or photo. Drag cards to reorder them.
+| Manual · gearshift and refresh | Automatic · clock |
+| :---: | :---: |
+| <img src="docs/compact-Light.png" width="310" alt="Manual mode with a gearshift and refresh arrow"> | <img src="docs/auto.png" width="310" alt="Automatic mode with the clock switch"> |
+
+**Preview changes** in **••• → Settings**. The widget updates as you change the theme, meter colors, transparency, or clock format. Choose **Save** to keep the changes. Cancel or close Settings to restore the previous appearance. Hover over a card and click its pencil to change the name, tier label, or photo. Drag cards to reorder them.
 
 <details>
 <summary>See the More menu and Settings window</summary>
@@ -101,7 +106,7 @@ The toolbar reads from left to right.
 1. Save [example-usage.json](docs/example-usage.json) using GitHub’s **Download raw file** button.
 2. Choose **Add account → Other provider** on Windows or **Add account → Local JSON** on Mac. Select the saved file.
 3. The example has **24% used** for five hours and **61% used** for the week. The card shows **76%** and **39%** remaining.
-4. Change the first `used_percentage` from `24` to `40`, save the file, and choose **••• → Refresh now**. The five-hour reading changes to **60%**.
+4. Change the first `used_percentage` from `24` to `40`, save the file, and click the **circular arrow** in manual mode. The five-hour reading changes to **60%**.
 
 Keep passwords, API keys, and access tokens out of the file. For automatic updates, see the [file format and exporter instructions](docs/REFERENCE.md#local-usage-files).
 
