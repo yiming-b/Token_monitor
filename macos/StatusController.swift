@@ -11,6 +11,11 @@ import Combine
 private final class UsagePanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     var refresh: (() -> Void)?
+    var onHide: (() -> Void)?
+    override func orderOut(_ sender: Any?) {
+        onHide?()
+        super.orderOut(sender)
+    }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command && event.charactersIgnoringModifiers == "r" {
             refresh?()
@@ -31,6 +36,7 @@ private final class UsagePanel: NSPanel {
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
     private var dismissPanel: Task<Void, Never>?
+    private let ninjaEffect = NinjaEffect()
     private var menusOpen = 0
     private var preferredCorner: NSPoint?
     private let positionKey = "TokenMonitor.panelTopLeft"
@@ -72,12 +78,13 @@ private final class UsagePanel: NSPanel {
         panel.isMovable = true
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         panel.contentView = host
+        panel.onHide = { [weak self] in self?.cancelDismissal() }
         panel.refresh = { [weak self] in self?.refresh() }
         if !testing {
             NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
                 .sink { [weak self] _ in
                     self?.menusOpen += 1
-                    self?.dismissPanel?.cancel()
+                    self?.cancelDismissal()
                 }.store(in: &subscriptions)
             NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)
                 .sink { [weak self] _ in
@@ -161,9 +168,17 @@ private final class UsagePanel: NSPanel {
         scheduleDismissal()
     }
 
-    private func scheduleDismissal() {
+    private func cancelDismissal() {
         dismissPanel?.cancel()
-        guard model.prefs.ninja == true, !model.prefs.pinned, panel.isVisible, menusOpen == 0 else { return }
+        dismissPanel = nil
+        ninjaEffect.stop()
+    }
+
+    private func scheduleDismissal() {
+        cancelDismissal()
+        guard model.prefs.ninja == true, !model.prefs.pinned, panel.isVisible, menusOpen == 0, editor == nil else { return }
+        let style = model.prefs.ninjaStyle ?? NinjaStyle()
+        ninjaEffect.play(panel: panel, style: style)
         dismissPanel = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
             guard let self, !Task.isCancelled, self.panel.isVisible, self.model.prefs.ninja == true,
@@ -172,6 +187,7 @@ private final class UsagePanel: NSPanel {
                 self.scheduleDismissal()
             } else {
                 self.panel.orderOut(nil)
+                self.ninjaEffect.play(panel: self.panel, style: style, smoke: true)
             }
         }
     }
@@ -221,7 +237,7 @@ private final class UsagePanel: NSPanel {
         window.isReleasedWhenClosed = false
         window.delegate = self
         centerDialog(window)
-        dismissPanel?.cancel()
+        cancelDismissal()
         editor = window
         window.level = panel.level
         panel.ignoresMouseEvents = true
@@ -246,7 +262,7 @@ private final class UsagePanel: NSPanel {
         window.isReleasedWhenClosed = false
         window.delegate = self
         centerDialog(window)
-        dismissPanel?.cancel()
+        cancelDismissal()
         editor = window
         window.level = panel.level
         panel.ignoresMouseEvents = true
@@ -357,12 +373,25 @@ private final class UsagePanel: NSPanel {
         model.prefs.cycleWindowMode()
         precondition(!model.prefs.pinned && model.prefs.ninja == true)
         try? await Task.sleep(nanoseconds: 1_200_000_000)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { precondition(ninjaEffect.visible) }
         panel.orderOut(nil)
+        precondition(!ninjaEffect.visible)
+        model.prefs.ninjaStyle = NinjaStyle(enabled: false)
         show()
         try? await Task.sleep(nanoseconds: 2_400_000_000)
+        precondition(!ninjaEffect.visible)
         precondition(panel.isVisible)
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         precondition(!panel.isVisible)
+        precondition(!ninjaEffect.visible)
+        model.prefs.ninjaStyle = NinjaStyle(outfit: .plum, scarf: .mint)
+        show()
+        try? await Task.sleep(nanoseconds: 3_250_000_000)
+        precondition(!panel.isVisible)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { precondition(ninjaEffect.visible) }
+        try? await Task.sleep(nanoseconds: 650_000_000)
+        precondition(!ninjaEffect.visible)
+        print("PASS optional Ninja animation and smoke cleanup")
         show()
         model.prefs.cycleWindowMode()
         precondition(model.prefs.ninja == false && model.prefs.pinned)

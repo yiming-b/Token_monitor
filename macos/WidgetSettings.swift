@@ -24,6 +24,7 @@ struct WidgetSettings: View {
     @State private var colors: MeterColors
     @State private var transparency: Double
     @State private var twelveHour: Bool
+    @State private var ninja: NinjaStyle
     @State private var updates: Bool
     @State private var manual: Bool
     @State private var interval: String
@@ -35,6 +36,7 @@ struct WidgetSettings: View {
         _colors = State(initialValue: prefs.meterColors ?? .automatic)
         _transparency = State(initialValue: Double(prefs.transparency ?? 15))
         _twelveHour = State(initialValue: prefs.twelveHour ?? false)
+        _ninja = State(initialValue: prefs.ninjaStyle ?? NinjaStyle())
         _updates = State(initialValue: prefs.checkOnStartup ?? true)
         _manual = State(initialValue: prefs.seconds == 0)
         _interval = State(initialValue: String(prefs.interval))
@@ -51,6 +53,7 @@ struct WidgetSettings: View {
 
     private func save() {
         var prefs = appearance
+        prefs.ninjaStyle = ninja
         prefs.checkOnStartup = updates
         prefs.autoSeconds = Int(interval) ?? prefs.interval
         prefs.seconds = manual ? 0 : Int(interval) ?? 60
@@ -81,6 +84,21 @@ struct WidgetSettings: View {
                 Text("12-hour").tag(true)
             }.pickerStyle(.segmented)
             Divider()
+            Toggle("Animate Ninja mode", isOn: $ninja.enabled)
+            HStack {
+                VStack(alignment: .leading) {
+                    Picker("Outfit", selection: $ninja.outfit) {
+                        ForEach(NinjaStyle.Outfit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Scarf", selection: $ninja.scarf) {
+                        ForEach(NinjaStyle.Scarf.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                }.disabled(!ninja.enabled)
+                Image(nsImage: NinjaArt.preview(ninja)).resizable().scaledToFit()
+                    .frame(width: 90, height: 70).opacity(ninja.enabled ? 1 : 0.45)
+                    .accessibilityLabel("Ninja preview")
+            }
+            Divider()
             Text("Refresh").font(.headline)
             Picker("Refresh", selection: $manual) {
                 Text("Manual").tag(true)
@@ -94,7 +112,7 @@ struct WidgetSettings: View {
             Toggle("Check for updates on startup", isOn: $updates)
             Divider()
             HStack {
-                Button("Reset appearance") { theme = .light; colors = .automatic; transparency = 15; twelveHour = false }
+                Button("Reset appearance") { theme = .light; colors = .automatic; transparency = 15; twelveHour = false; ninja = NinjaStyle() }
                 Spacer()
                 Button("Cancel") { model.utility = nil }.keyboardShortcut(.cancelAction)
                 Button("Save", action: save)

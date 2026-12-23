@@ -260,11 +260,24 @@ static class Smoke
             throw new Exception("Ninja mode should replace pin and persist");
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         Wait(() => elapsed.Elapsed.TotalSeconds >= 1.2);
+        if (SystemParameters.ClientAreaAnimation && !window.NinjaVisible) throw new Exception("Missing ninja");
         window.Hide();
+        if (window.NinjaVisible) throw new Exception("Ninja did not cancel on hide");
+        settings.AnimateNinja = false;
         tray.Show();
         elapsed.Restart();
         Wait(() => !window.IsVisible);
+        if (window.NinjaVisible) throw new Exception("Smoke should be disabled");
+        settings.AnimateNinja = true;
         if (elapsed.Elapsed.TotalSeconds < 2.9) throw new Exception("Reopen needs a fresh three seconds");
+        tray.Show();
+        Wait(() => !window.IsVisible);
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            Wait(() => window.NinjaVisible);
+            Wait(() => !window.NinjaVisible);
+        }
+        Console.WriteLine("PASS optional Ninja animation and smoke cleanup");
         tray.Show();
         Click(window, "Window mode");
         if (!window.Topmost || settings.Ninja) throw new Exception("Pin should replace Ninja mode");
@@ -328,10 +341,18 @@ static class Smoke
             if (Themes.CardGlass.GradientStops[0].Color == beforeTheme || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001 ||
                 settings.Theme == WindowTheme.Midnight || Settings.Load(path).Theme == WindowTheme.Midnight)
                 throw new Exception("Appearance must preview before saving without changing the profile");
-            Find<CheckBox>(dialog).Single().IsChecked = false;
+            var beforeNinja = Find<Image>(dialog).Single().Source;
+            fields[3].SelectedItem = NinjaOutfit.Plum;
+            fields[4].SelectedItem = NinjaScarf.Mint;
+            if (Find<Image>(dialog).Single().Source == beforeNinja || settings.Outfit != NinjaOutfit.Navy)
+                throw new Exception("Ninja preview must update independently of saved colors");
+            Find<CheckBox>(dialog).Single(b => Equals(b.Content, "Animate Ninja mode")).IsChecked = false;
+            Find<CheckBox>(dialog).Single(b => Equals(b.Content, "Check for updates on startup")).IsChecked = false;
             Click(dialog, "Save changes");
         });
         var persisted = Settings.Load(path);
+        if (persisted.AnimateNinja || persisted.Outfit != NinjaOutfit.Plum || persisted.Scarf != NinjaScarf.Mint)
+            throw new Exception("Ninja settings did not persist");
         if (!persisted.Compact || persisted.Theme != WindowTheme.Midnight || persisted.Transparency != 35 ||
             persisted.MeterColors != MeterColors.Ocean || persisted.CheckOnStartup || !persisted.TwelveHour ||
             !HasText(window, "Last refresh") || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001)
@@ -342,6 +363,8 @@ static class Smoke
             if (Find<Slider>(dialog).Single().Value != 15 || Math.Abs(Themes.PanelGlass.Opacity - .85) > .001) throw new Exception("Appearance reset failed");
             Click(dialog, "Cancel");
         });
+        if (settings.AnimateNinja || settings.Outfit != NinjaOutfit.Plum || settings.Scarf != NinjaScarf.Mint)
+            throw new Exception("Cancelling reset changed the ninja");
         if (settings.Theme != WindowTheme.Midnight || settings.Transparency != 35 || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001)
             throw new Exception("Cancel changed preferences");
         Console.WriteLine("PASS appearance, startup update preference, clock format, reset and cancellation");

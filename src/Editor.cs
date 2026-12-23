@@ -226,6 +226,41 @@ sealed partial class Editor : Window
         Option("Transparency", transparency, amount);
         var clock = new ComboBox { ItemsSource = new[] { "24-hour", "12-hour" }, SelectedIndex = settings.TwelveHour ? 1 : 0 };
         Option("Clock", clock);
+        var animate = new CheckBox
+        {
+            Content = "Animate Ninja mode", Foreground = Color(Ink),
+            IsChecked = settings.AnimateNinja, Margin = new Thickness(0, 16, 0, 6)
+        };
+        body.Children.Add(animate);
+        var outfit = new ComboBox { ItemsSource = Enum.GetValues<NinjaOutfit>(), SelectedItem = settings.Outfit };
+        var scarf = new ComboBox { ItemsSource = Enum.GetValues<NinjaScarf>(), SelectedItem = settings.Scarf };
+        var figure = new Image { Width = 90, Height = 70 };
+        var choices = new StackPanel { Width = 276 };
+        void Picker(string name, ComboBox input)
+        {
+            var label = Text(name, 14, Ink);
+            label.Width = 144;
+            input.Width = 130;
+            input.Padding = new Thickness(7, 4, 7, 4);
+            System.Windows.Automation.AutomationProperties.SetName(input, name);
+            var row = Row(label, input);
+            row.Margin = new Thickness(0, 3, 0, 3);
+            choices.Children.Add(row);
+        }
+        Picker("Outfit", outfit);
+        Picker("Scarf", scarf);
+        body.Children.Add(Row(choices, figure));
+        void PreviewNinja()
+        {
+            choices.IsEnabled = animate.IsChecked == true;
+            figure.Opacity = choices.IsEnabled ? 1 : .45;
+            figure.Source = NinjaArt.Frame([NinjaArt.Sheet(outfit.SelectedItem.ToString()!),
+                NinjaArt.Sheet(scarf.SelectedItem.ToString()!)], 6, 12);
+        }
+        animate.Click += (_, _) => PreviewNinja();
+        outfit.SelectionChanged += (_, _) => PreviewNinja();
+        scarf.SelectionChanged += (_, _) => PreviewNinja();
+        PreviewNinja();
         var draft = settings with { };
         void Preview()
         {
@@ -250,6 +285,10 @@ sealed partial class Editor : Window
             colors.SelectedIndex = 0;
             transparency.Value = 15;
             clock.SelectedIndex = 0;
+            animate.IsChecked = true;
+            outfit.SelectedItem = NinjaOutfit.Navy;
+            scarf.SelectedItem = NinjaScarf.Gold;
+            PreviewNinja();
         });
         reset.HorizontalAlignment = HorizontalAlignment.Left;
         reset.Padding = new Thickness(0, 7, 0, 7);
@@ -296,6 +335,9 @@ sealed partial class Editor : Window
             settings.Transparency = draft.Transparency;
             settings.CheckOnStartup = startup.IsChecked == true;
             settings.TwelveHour = draft.TwelveHour;
+            settings.AnimateNinja = animate.IsChecked == true;
+            settings.Outfit = (NinjaOutfit)outfit.SelectedItem;
+            settings.Scarf = (NinjaScarf)scarf.SelectedItem;
             DialogResult = true;
         };
         Finish();

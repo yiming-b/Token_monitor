@@ -22,6 +22,8 @@ sealed partial class MonitorWindow : Window
     bool Narrow => settings.Compact && cards.Columns < 3;
     public bool TrayMode { get; set; }
     internal bool HasCustomPosition => settings.CustomPosition && settings.Left != null && settings.Top != null;
+    readonly NinjaEffect ninjaEffect;
+    internal bool NinjaVisible => ninjaEffect.Visible;
     readonly DispatcherTimer ninjaTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     readonly CardPanel cards = new();
     readonly ScrollViewer scroll;
@@ -100,6 +102,7 @@ sealed partial class MonitorWindow : Window
         refreshMode.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; Schedule(); };
         view = ToolbarGlyph.Control("Switch view", () => SetCompact(!settings.Compact));
         windowMode = ToolbarGlyph.Control("Window mode", CycleWindowMode);
+        ninjaEffect = new NinjaEffect(this);
         ninjaTimer.Tick += (_, _) =>
         {
             ninjaTimer.Stop();
@@ -107,7 +110,11 @@ sealed partial class MonitorWindow : Window
             if (!IsEnabled || OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
                 || Mouse.LeftButton == MouseButtonState.Pressed || Mouse.Captured != null)
                 ScheduleNinja();
-            else Hide();
+            else
+            {
+                Hide();
+                ninjaEffect.Play(settings, puff: true);
+            }
         };
         IsVisibleChanged += (_, _) => ScheduleNinja();
         IsEnabledChanged += (_, _) => ScheduleNinja();
@@ -155,6 +162,7 @@ sealed partial class MonitorWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            ninjaEffect.Close();
             ninjaTimer.Stop();
             if (MenuPopup != null) MenuPopup.IsOpen = false;
             Drag.Cancel();
@@ -226,8 +234,13 @@ sealed partial class MonitorWindow : Window
     void ScheduleNinja()
     {
         ninjaTimer.Stop();
-        if (settings.Ninja && !Topmost && IsVisible && IsEnabled && !MenuOpen && !closed)
+        if (closed) return;
+        ninjaEffect.Stop();
+        if (settings.Ninja && !Topmost && IsVisible && IsEnabled && !MenuOpen)
+        {
             ninjaTimer.Start();
+            ninjaEffect.Play(settings);
+        }
     }
 
     void SetupDragging()

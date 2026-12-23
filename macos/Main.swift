@@ -31,8 +31,13 @@ struct Launcher {
     precondition(!Source.addable.contains(.gemini) && Source.gemini.isFile)
     let oldPrefs = try JSONDecoder().decode(Preferences.self, from: Data(#"{"accounts":[],"theme":"Light","compact":false,"pinned":false,"seconds":60}"#.utf8))
     precondition(oldPrefs.backgroundOpacity == 0.85 && oldPrefs.checkOnStartup != false && oldPrefs.twelveHour != true)
-    precondition(oldPrefs.ninja == nil)
+    precondition(oldPrefs.ninja == nil && oldPrefs.ninjaStyle == nil)
+    for name in NinjaStyle.Outfit.allCases.map(\.rawValue) + NinjaStyle.Scarf.allCases.map(\.rawValue) {
+        precondition(NinjaArt.sheet(name)?.width == 972)
+    }
+    precondition(NinjaArt.sheet("smoke")?.width == 1344)
     var ninjaPrefs = oldPrefs
+    ninjaPrefs.ninjaStyle = NinjaStyle(enabled: false, outfit: .jade, scarf: .coral)
     ninjaPrefs.seconds = 73
     ninjaPrefs.toggleRefresh()
     precondition(ninjaPrefs.seconds == 0 && ninjaPrefs.interval == 73)
@@ -42,6 +47,7 @@ struct Launcher {
     ninjaPrefs.twelveHour = true
     ninjaPrefs.cycleWindowMode()
     let saved = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(ninjaPrefs))
+    precondition(saved.ninjaStyle == ninjaPrefs.ninjaStyle)
     precondition(saved.ninja == true && !saved.pinned && saved.checkOnStartup == false)
     precondition(saved.time(Date()).count == 8 && oldPrefs.time(Date()).count == 5)
     ninjaPrefs.cycleWindowMode()

@@ -75,7 +75,7 @@ sealed partial class MonitorWindow
         {
             if (e.Key == Key.Escape) { popup.IsOpen = false; e.Handled = true; }
         };
-        popup.Opened += (_, _) => { ninjaTimer.Stop(); add.Focus(); };
+        popup.Opened += (_, _) => { ninjaTimer.Stop(); ninjaEffect.Stop(); add.Focus(); };
         popup.Closed += (_, _) => ScheduleNinja();
         popup.IsOpen = true;
     }

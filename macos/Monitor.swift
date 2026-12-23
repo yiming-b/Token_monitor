@@ -24,6 +24,7 @@ struct Preferences: Codable {
     var compact = false
     var pinned = false
     var ninja: Bool?
+    var ninjaStyle: NinjaStyle?
     // Keep the existing flags so saved Ninja and pin choices survive upgrades.
     mutating func cycleWindowMode() {
         if ninja == true { ninja = false; pinned = true }

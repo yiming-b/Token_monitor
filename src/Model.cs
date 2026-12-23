@@ -86,6 +86,9 @@ record Settings
     public int? Seconds { get; set; }
     public bool Pinned { get; set; }
     public bool Ninja { get; set; }
+    public bool AnimateNinja { get; set; } = true;
+    public NinjaOutfit Outfit { get; set; } = NinjaOutfit.Navy;
+    public NinjaScarf Scarf { get; set; } = NinjaScarf.Gold;
     public bool Compact { get; set; }
     public WindowTheme Theme { get; set; }
     public MeterColors MeterColors { get; set; }
@@ -125,6 +128,8 @@ record Settings
                 || (a.Path.Length != 0 && !Path.IsPathFullyQualified(a.Path))) ||
             s.Accounts.Distinct().Count() != s.Accounts.Count)
             throw new InvalidDataException("Invalid account or refresh settings.");
+        if (!Enum.IsDefined(s.Outfit)) s.Outfit = NinjaOutfit.Navy;
+        if (!Enum.IsDefined(s.Scarf)) s.Scarf = NinjaScarf.Gold;
         if (s.AutoSeconds is < 1 or > 3600) s.AutoSeconds = 60;
         return s;
     }
