@@ -1,6 +1,6 @@
 # Signing Token Monitor for distribution
 
-The preview builds have no verified publisher signature. The Mac app uses an ad-hoc signature for local testing. The steps below describe a future signing setup for direct downloads from GitHub. Enrollment and identity checks belong to the publisher.
+The Windows and Mac installers for 1.2.0 have no verified publisher signature. The Mac app uses an ad-hoc signature for local testing. The steps below describe a future signing setup for direct downloads from GitHub. Enrollment and identity checks belong to the publisher.
 
 ## Windows
 

@@ -84,7 +84,7 @@ struct Dashboard: View {
         return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
     }
     var modeHint: String {
-        if model.prefs.ninja == true { return "Ninja · Click to pin" }
+        if model.prefs.ninja == true { return "Ninja · On top for 3 seconds · Click to pin" }
         if model.prefs.pinned { return "Pinned · Click for normal mode" }
         return "Normal · Click for Ninja mode (3 seconds)"
     }

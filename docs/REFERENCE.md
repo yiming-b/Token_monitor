@@ -59,6 +59,10 @@ The toolbar stays visible. Drag **Last refresh** to move the panel. To recover i
 
 In **Settings**, appearance changes show up immediately in the open widget. Save commits them. Cancel, Escape or closing the window restores the saved appearance.
 
+The button at the far right cycles through **Pinned → Normal → Ninja**. Pinned stays on top until you hide it or switch modes. Normal hides when you click away. Ninja stays on top for three seconds even when you switch apps, then hides. Reopening starts a fresh three seconds. Opening a menu or Settings pauses dismissal.
+
+**Settings → Animate Ninja mode** controls only the character and smoke. Choose an outfit and scarf independently and use the preview next to the selectors. Reduced motion on macOS or disabled animation effects on Windows suppress the animation.
+
 On both systems, a primary click on the tray or menu bar icon requests the same check as **Refresh now** when Ninja mode is on or an automatic interval is set. This works when opening and hiding the panel. With Ninja mode off and **Manual** selected, clicking the icon leaves readings unchanged. Right-click opens the menu without a check. If a check is already running, repeated requests wait for one follow-up check.
 
 <img src="idle.png" width="210" alt="One Mac account in manual mode with a 12-hour clock">
@@ -182,7 +186,7 @@ For other tiers, provide one or two windows with positive durations in minutes. 
 
 ## Updating the app
 
-### Preview builds
+### Version 1.2.0 and later
 
 Token Monitor checks GitHub once at launch. Turn this off under **••• → Settings → Check for updates on startup**. The automatic check stays quiet if you’re offline or already up to date. Choose **••• → Check for updates** for a visible result.
 
@@ -191,9 +195,9 @@ Token Monitor checks GitHub once at launch. Turn this off under **••• → 
 3. Save any changes in Token Monitor before proceeding. Installation closes the installed copy for your session and can force it to quit if it stops responding. After a successful interactive installation, look for the new icon in the tray or menu bar. You can also open Token Monitor from Start or Applications.
 4. First use defaults to manual refresh, detailed view and normal mode. Upgrades keep saved settings. You can hide any mode by clicking the tray or menu bar icon again.
 
-The preview uses the existing version number for testing. It won’t appear as an update to 1.1.0. Both preview packages still lack a verified publisher signature. See the [signing guide](SIGNING.md).
+Neither installer has a verified publisher signature. The Mac app is ad-hoc signed and has no Apple notarization. See the [signing guide](SIGNING.md).
 
-### Upgrading from the published version
+### Upgrading from 1.1.0 or earlier
 
 An older copy still uses its original updater. If it fails to open an installer or the download disappears, download the matching package directly from [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit the old app, open the downloaded package and follow the prompts. Follow your device’s software policy if installation is blocked.
 

@@ -85,7 +85,7 @@ sealed class NinjaEffect(Window panel)
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
             ResizeMode = ResizeMode.NoResize, Content = sprite, ShowActivated = false, Focusable = false,
-            IsHitTestVisible = false, ShowInTaskbar = false
+            IsHitTestVisible = false, ShowInTaskbar = false, Topmost = true
         };
         surface.SourceInitialized += (_, _) =>
         {

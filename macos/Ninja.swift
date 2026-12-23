@@ -53,6 +53,8 @@ struct NinjaStyle: Codable, Equatable {
         overlay.isOpaque = false
         overlay.backgroundColor = .clear
         overlay.hasShadow = false
+        overlay.hidesOnDeactivate = false
+        overlay.level = .floating
         overlay.ignoresMouseEvents = true
         overlay.isExcludedFromWindowsMenu = true
         overlay.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]

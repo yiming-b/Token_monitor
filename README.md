@@ -7,28 +7,37 @@ See how much **Codex** and **Claude Code** usage you have left across multiple a
   <a href="docs/demo.mp4?raw=true"><strong>Watch the 20-second demo with sound</strong> (MP4)</a>
 </p>
 
-> **Unreleased preview** · The demo and screenshots show the new toolbar and gold coin icon with sample accounts. The installers below are for **1.1.0**, which still uses the monitor icon.
-
-**Contents** &nbsp; [Install](#install) · [Prerequisites](#prerequisites) · [Quick start](#quick-start) · [Ninja mode](#ninja-mode) · [Views and settings](#views-and-settings) · [Other providers](#other-providers) · [Help](#help) · [Build and test](#build-and-test)
+**Contents** &nbsp; [Install](#install) · [What’s new](#whats-new-in-120) · [Prerequisites](#prerequisites) · [Quick start](#quick-start) · [Ninja mode](#ninja-mode) · [Views and settings](#views-and-settings) · [Other providers](#other-providers) · [Help](#help) · [Build and test](#build-and-test)
 
 ## Install
 
-**[Token Monitor 1.1.0](https://github.com/yiming-b/Token_monitor/releases/tag/v1.1.0)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/SHA256SUMS.txt)
+**[Token Monitor 1.2.0](https://github.com/yiming-b/Token_monitor/releases/tag/v1.2.0)** &nbsp; · &nbsp; [All releases](https://github.com/yiming-b/Token_monitor/releases) &nbsp; · &nbsp; [SHA-256 checksums](https://github.com/yiming-b/Token_monitor/releases/download/v1.2.0/SHA256SUMS.txt)
 
 | Download | Install and open | Where to click |
 | --- | --- | --- |
-| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-windows-x64.msi)** | Run the installer. Open **Token Monitor** from Start. | Click the Token Monitor icon near the clock. Check **^** for hidden icons. |
-| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.1.0/TokenMonitor-1.1.0-macos-universal.pkg)** | Run the package. Open **Token Monitor** from Applications on Apple silicon or Intel. | Click the Token Monitor icon in the menu bar at the top of your screen. |
+| **[Windows x64 · MSI](https://github.com/yiming-b/Token_monitor/releases/download/v1.2.0/TokenMonitor-1.2.0-windows-x64.msi)** | Run the installer. If needed, open **Token Monitor** from Start. | Click the Token Monitor icon near the clock. Check **^** for hidden icons. |
+| **[macOS 13+ · PKG](https://github.com/yiming-b/Token_monitor/releases/download/v1.2.0/TokenMonitor-1.2.0-macos-universal.pkg)** | Run the package on Apple silicon or Intel. If needed, open **Token Monitor** from Applications. | Click the Token Monitor icon in the menu bar at the top of your screen. |
 
-The app starts quietly with no taskbar or Dock button. Your cards and preferences stay on this computer.
+Look for the **gold coin with a magnifying glass**. Token Monitor starts quietly without a taskbar or Dock button. New profiles start in **manual refresh**, **detailed view**, and **normal mode**.
 
 > **Can’t find the panel?** Right-click the Token Monitor icon in the Windows system tray or Mac menu bar and choose **Reset location**. On Mac, Control-click also works. The panel returns to the icon’s screen.
 
-**Updates** — Token Monitor checks GitHub once at startup and only prompts when a newer stable version is available. You decide whether to install it. To disable the check, open **••• → Settings** and clear **Check for updates on startup**. You can still choose **••• → Check for updates** at any time.
+**Upgrading from 1.1.0 or earlier?** Save your edits, then run the matching installer above. Setup closes the installed copy and starts the new version. Your accounts and preferences stay on this computer. If an older updater fails to open the package, [download it directly](https://github.com/yiming-b/Token_monitor/releases/tag/v1.2.0).
 
-**Preview behavior** — Confirm an update to save the verified installer in Downloads and open it. Save any edits before starting installation. Setup closes the installed copy and launches the new one. Fresh profiles start in **manual refresh**, **detailed view**, and **normal mode**. Upgrades keep your accounts and preferences. See the [update guide](docs/REFERENCE.md#updating-the-app) for older versions.
+Token Monitor checks GitHub on startup and prompts only for a newer stable version. To disable this, clear **••• → Settings → Check for updates on startup**. You can always use **••• → Check for updates**.
 
 > Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your operating system may warn you or block installation. See the [signing guide](docs/SIGNING.md) for the steps to verify the publisher in future builds.
+
+## What's new in 1.2.0
+
+- **Get a full three-second glance.** Ninja mode stays on top even if you click another window, then hides automatically. Pinned stays on top indefinitely. Normal hides when you click away.
+- **Dress your ninja.** Choose from five shaded outfits and five flowing scarves. The ninja jumps into view and disappears in smoke when the panel hides. Turn off the animation to keep the same three-second glance.
+- **Refresh with one click.** In manual mode, click the circular arrow to refresh all accounts. The gearshift switches to automatic refresh and becomes a clock in the same spot. The arrow replaces the old menu command.
+- **Find the panel faster.** The gold coin icon adapts to light and dark system bars. The toolbar uses evenly sized, centered icons. Click the coin again to hide the panel in any mode. The separate close button is gone.
+- **Preview before saving.** See changes to the theme, meter colors, transparency and clock format immediately. Cancel to restore the previous look.
+- **Keep your installer.** When you confirm an update, Token Monitor verifies the download, saves it in Downloads and opens it. Existing files are preserved. Windows shows progress during update checks and downloads.
+
+[Full release notes](https://github.com/yiming-b/Token_monitor/releases/tag/v1.2.0) · [Update guide](docs/REFERENCE.md#updating-the-app)
 
 ## Prerequisites
 
@@ -57,9 +66,9 @@ In normal mode, click the **window outline** at the far right of the toolbar. Wh
 | Pinned · pin | Normal · outlined window | Ninja · mask |
 | :---: | :---: | :---: |
 | <img src="docs/pinned.png" width="260" alt="Pinned mode with a pin"> | <img src="docs/compact-Light.png" width="260" alt="Normal mode with a window outline"> | <img src="docs/ninja.png" width="260" alt="Ninja mode with a mask"> |
-| The panel stays on top. | Click away to hide the panel. | The panel hides after **three seconds**. |
+| The panel stays on top until you hide it or switch modes. | Click away to hide the panel. | The panel stays on top for **three seconds**, even if you click elsewhere, then hides. |
 
-**Customize your ninja** in **••• → Settings → Animate Ninja mode**. Pick an **Outfit** and a **Scarf** to preview the combination, then click **Save**. The ninja jumps into view and disappears in a puff of smoke. Clear the checkbox to keep the three-second check without the animation. The app also respects reduced motion on your computer.
+**Customize your ninja** in **••• → Settings → Animate Ninja mode**. Pick an **Outfit** and a **Scarf** to preview the combination, then click **Save**. Animation is on by default, with a navy outfit and gold scarf. Clear the checkbox to keep the three-second check without the animation. The app also respects reduced motion on your computer. The screenshots and demo use sample accounts.
 
 <p align="center"><img src="docs/ninja-colors.png" width="600" alt="Five example outfit and scarf combinations, from navy with gold to slate with lilac"></p>
 

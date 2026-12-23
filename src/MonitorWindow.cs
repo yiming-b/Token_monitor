@@ -78,7 +78,6 @@ sealed partial class MonitorWindow : Window
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = System.Windows.Media.Brushes.Transparent;
-        Topmost = settings.Pinned;
         var bounds = SystemParameters.WorkArea;
         Left = HasCustomPosition ? settings.Left!.Value : bounds.Right - Width - 16;
         Top = HasCustomPosition ? settings.Top!.Value : bounds.Top + 24;
@@ -106,9 +105,9 @@ sealed partial class MonitorWindow : Window
         ninjaTimer.Tick += (_, _) =>
         {
             ninjaTimer.Stop();
-            if (!IsVisible || !settings.Ninja || Topmost || MenuOpen) return;
+            if (!IsVisible || !settings.Ninja || settings.Pinned || MenuOpen) return;
             if (!IsEnabled || OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
-                || Mouse.LeftButton == MouseButtonState.Pressed || Mouse.Captured != null)
+                || IsMouseCaptureWithin || (IsActive && Mouse.LeftButton == MouseButtonState.Pressed))
                 ScheduleNinja();
             else
             {
@@ -222,10 +221,11 @@ sealed partial class MonitorWindow : Window
 
     void UpdateWindowMode()
     {
-        Topmost = settings.Pinned;
-        windowMode.Content = ToolbarGlyph.Draw(settings.Ninja ? Symbol.Ninja : Topmost ? Symbol.Pin : Symbol.Normal);
-        windowMode.ToolTip = settings.Ninja ? "Ninja · Click to pin" :
-            Topmost ? "Pinned · Click for normal mode" : "Normal · Click for Ninja mode (3 seconds)";
+        // Ninja floats like Pinned, but only Ninja has a dismissal timer.
+        Topmost = settings.Pinned || settings.Ninja;
+        windowMode.Content = ToolbarGlyph.Draw(settings.Ninja ? Symbol.Ninja : settings.Pinned ? Symbol.Pin : Symbol.Normal);
+        windowMode.ToolTip = settings.Ninja ? "Ninja · On top for 3 seconds · Click to pin" :
+            settings.Pinned ? "Pinned · Click for normal mode" : "Normal · Click for Ninja mode (3 seconds)";
         AutomationProperties.SetName(windowMode, "Window mode");
         AutomationProperties.SetHelpText(windowMode, (string)windowMode.ToolTip);
         ScheduleNinja();
@@ -236,7 +236,7 @@ sealed partial class MonitorWindow : Window
         ninjaTimer.Stop();
         if (closed) return;
         ninjaEffect.Stop();
-        if (settings.Ninja && !Topmost && IsVisible && IsEnabled && !MenuOpen)
+        if (settings.Ninja && !settings.Pinned && IsVisible && IsEnabled && !MenuOpen)
         {
             ninjaTimer.Start();
             ninjaEffect.Play(settings);

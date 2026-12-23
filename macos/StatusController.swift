@@ -104,6 +104,11 @@ private final class UsagePanel: NSPanel {
             .sink { [weak self] _ in
                 if let self, self.panel.isVisible { self.layout() }
             }.store(in: &subscriptions)
+        model.$prefs.map { $0.staysOnTop }.removeDuplicates()
+            .sink { [weak self] floating in
+                self?.panel.level = floating ? .floating : .normal
+                self?.editor?.level = floating ? .floating : .normal
+            }.store(in: &subscriptions)
         model.$prefs.map { $0.ninja == true && !$0.pinned }.removeDuplicates().dropFirst()
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.scheduleDismissal() }
             .store(in: &subscriptions)
@@ -122,7 +127,7 @@ private final class UsagePanel: NSPanel {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
-        if !model.prefs.pinned && editor == nil { panel.orderOut(nil) }
+        if !model.prefs.staysOnTop && editor == nil { panel.orderOut(nil) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -183,7 +188,7 @@ private final class UsagePanel: NSPanel {
             do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
             guard let self, !Task.isCancelled, self.panel.isVisible, self.model.prefs.ninja == true,
                   !self.model.prefs.pinned, self.editor == nil, self.menusOpen == 0 else { return }
-            if !self.testing && NSEvent.pressedMouseButtons != 0 {
+            if !self.testing && self.panel.isKeyWindow && NSEvent.pressedMouseButtons != 0 {
                 self.scheduleDismissal()
             } else {
                 self.panel.orderOut(nil)
@@ -222,8 +227,6 @@ private final class UsagePanel: NSPanel {
         let x = max(area.minX, min(floor(center - size.width/2), area.maxX - size.width))
         let corner = preferredCorner ?? NSPoint(x: x, y: area.maxY - 5)
         panel.setFrame(NSRect(x: corner.x, y: corner.y - size.height, width: size.width, height: size.height), display: true)
-        panel.level = model.prefs.pinned ? .floating : .normal
-        editor?.level = panel.level
     }
 
     private func openUtility(_ tool: UtilityPanel?) {
@@ -378,9 +381,11 @@ private final class UsagePanel: NSPanel {
         precondition(!ninjaEffect.visible)
         model.prefs.ninjaStyle = NinjaStyle(enabled: false)
         show()
+        let resigned = Notification(name: NSApplication.didResignActiveNotification)
+        applicationDidResignActive(resigned)
         try? await Task.sleep(nanoseconds: 2_400_000_000)
         precondition(!ninjaEffect.visible)
-        precondition(panel.isVisible)
+        precondition(panel.isVisible && panel.level == .floating)
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         precondition(!panel.isVisible)
         precondition(!ninjaEffect.visible)
@@ -395,8 +400,15 @@ private final class UsagePanel: NSPanel {
         show()
         model.prefs.cycleWindowMode()
         precondition(model.prefs.ninja == false && model.prefs.pinned)
+        applicationDidResignActive(resigned)
         try? await Task.sleep(nanoseconds: 3_300_000_000)
-        precondition(panel.isVisible)
+        precondition(panel.isVisible && panel.level == .floating)
+        model.prefs.cycleWindowMode()
+        precondition(panel.level == .normal)
+        applicationDidResignActive(resigned)
+        precondition(!panel.isVisible)
+        print("PASS only Normal hides on focus loss, Ninja floats until timeout")
+        show()
         print("PASS three-second Ninja mode, reopening and pin override")
         panel.cancelOperation(nil)
         precondition(!panel.isVisible)

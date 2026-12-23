@@ -256,8 +256,9 @@ static class Smoke
         if (quit || window.IsVisible) throw new Exception("Close should only hide the panel");
         tray.Show();
         Click(window, "Window mode");
-        if (window.Topmost || !Settings.Load(Path.Combine(folder, "tray-settings.json")).Ninja)
-            throw new Exception("Ninja mode should replace pin and persist");
+        var ninja = Settings.Load(Path.Combine(folder, "tray-settings.json"));
+        if (!window.Topmost || !ninja.Ninja || ninja.Pinned)
+            throw new Exception("Ninja should float without persisting a permanent pin");
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         Wait(() => elapsed.Elapsed.TotalSeconds >= 1.2);
         if (SystemParameters.ClientAreaAnimation && !window.NinjaVisible) throw new Exception("Missing ninja");
@@ -266,7 +267,18 @@ static class Smoke
         settings.AnimateNinja = false;
         tray.Show();
         elapsed.Restart();
-        Wait(() => !window.IsVisible);
+        var other = new Window { Opacity = 0, ShowInTaskbar = false, Width = 80, Height = 80 };
+        try
+        {
+            other.Show();
+            other.Activate();
+            Wait(() => elapsed.Elapsed.TotalSeconds >= 2.4);
+            if (window.IsActive || !window.IsVisible || !window.Topmost)
+                throw new Exception("Ninja must stay on top after another window takes focus");
+            Wait(() => !window.IsVisible);
+        }
+        finally { other.Close(); }
+        Console.WriteLine("PASS Ninja stays on top after losing focus and hides on schedule");
         if (window.NinjaVisible) throw new Exception("Smoke should be disabled");
         settings.AnimateNinja = true;
         if (elapsed.Elapsed.TotalSeconds < 2.9) throw new Exception("Reopen needs a fresh three seconds");
