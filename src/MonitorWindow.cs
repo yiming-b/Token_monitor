@@ -111,7 +111,7 @@ sealed partial class MonitorWindow : Window
         IsEnabledChanged += (_, _) => ScheduleNinja();
         UpdateWindowMode();
         refreshNow = Icon("\uE72C", "Refresh now (F5)", RefreshNow, Ink);
-        actions = Row(refreshMode, refreshNow, view, windowMode);
+        actions = Row(refreshNow, refreshMode, view, windowMode);
         stamp.Margin = new Thickness(5, 0, 0, 0);
         var title = Row(menuButton, label, stamp);
         header = Box(Pair(title, actions), "#00000000", 0, new Thickness());

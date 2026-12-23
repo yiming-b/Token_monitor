@@ -148,12 +148,12 @@ struct Dashboard: View {
             .font(.system(size: narrow ? 11 : 12)).lineLimit(1).minimumScaleFactor(0.85)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(DragSurface()).help("Drag to move Token Monitor")
-            RefreshSwitch(model: model).frame(width: 22, height: 24)
             if model.prefs.seconds == 0 {
                 Button { model.refresh(force: true) } label: {
                     Image(systemName: "arrow.clockwise").frame(width: 22, height: 24)
                 }.help("Refresh now (⌘R)").accessibilityLabel("Refresh now")
             }
+            RefreshSwitch(model: model).frame(width: 22, height: 24)
             Button { model.prefs.compact.toggle() } label: {
                 Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
             }.help(compact ? "Detailed view" : "Compact view")

@@ -425,8 +425,15 @@ static class Tests
         Themes.Apply(WindowTheme.Light);
         var refreshSwitch = Descendants(root).OfType<System.Windows.Controls.Button>().Single(b =>
             System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh");
+        var refreshNow = Descendants(root).OfType<System.Windows.Controls.Button>().Single(b =>
+            System.Windows.Automation.AutomationProperties.GetName(b) == "Refresh now (F5)");
+        var manualPosition = refreshSwitch.TranslatePoint(new Point(), root);
+        Check(refreshNow.TranslatePoint(new Point(), root).X + refreshNow.ActualWidth <= manualPosition.X,
+            "manual refresh button sits to the left of the switch");
         refreshSwitch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         SavePreview("auto");
+        Check(refreshSwitch.TranslatePoint(new Point(), root) == manualPosition,
+            "automatic clock stays in the gearshift position");
         refreshSwitch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         window.CycleWindowMode();
         SavePreview("ninja");
