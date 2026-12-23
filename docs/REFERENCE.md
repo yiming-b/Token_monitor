@@ -79,7 +79,7 @@ Older versions offered **Connect tracking** to add an optional usage line inside
 
 ### Windows
 
-Start **Token Monitor** from the desktop or Start menu, then click its notification area icon. The gadget starts with the default Codex profile and a one-minute refresh interval.
+Click the Token Monitor icon in the notification area. If it is missing, launch **Token Monitor** from the Start menu. A fresh Windows profile starts with the default Codex account and manual refresh.
 
 - Use **Add account** in the **•••** menu to connect an account. Use the **grid/list** button beside it to switch all accounts between compact squares and detailed cards. Each compact row holds up to three accounts. Hover over a tile for the full name, plan, reset times and any warnings.
 - Leave **Display name** blank to use the sign-in email reported by Codex or Claude Code. Numbered defaults such as **ChatGPT_1** become fallbacks when no email is available. Custom labels take precedence.
@@ -126,7 +126,7 @@ If a check times out, check your network and refresh. If Claude rate-limits the 
 
 #### Windows usage checks
 
-From 0.9.4, Windows uses the same background [print mode](https://code.claude.com/docs/en/cli-reference) as Mac. It reads each limit separately without waiting for an interactive terminal. Upgrading preserves existing cards and Claude settings. Quit the old version, install the MSI, reopen Token Monitor and press **F5**.
+From 0.9.4, Windows uses the same background [print mode](https://code.claude.com/docs/en/cli-reference) as Mac. It reads each limit separately without waiting for an interactive terminal. Upgrading preserves existing cards and Claude settings. After installation, press **F5** to request a new reading.
 
 1. Choose **Add account → Claude Code**. Token Monitor checks for an existing sign-in using the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference).
 2. Select **Use my Claude Code login** to connect the account on this PC. If it's already listed, you'll see its display name. For a different account, choose **Sign in with Claude in your browser** and complete the [Claude sign-in](https://code.claude.com/docs/en/authentication). Claude's own terminal handles any fallback link or code. Cancel in the gadget to stop the sign-in.
@@ -180,11 +180,20 @@ For other tiers, provide one or two windows with positive durations in minutes. 
 
 ## Updating the app
 
-The default setting checks GitHub once per launch. Turn it off in **••• → Settings → Check for updates on startup**. An unavailable network or a current version produces no startup message. Choose **••• → Check for updates** for an explicit result. Token Monitor checks stable releases of this repository for your platform. From version 1.0.1 onward, confirming an available update downloads it to a private temporary folder and checks its SHA-256 digest against the matching GitHub release asset. If verification fails, the app leaves the current version running and offers to open GitHub Releases. The digest checks the download. Both packages remain unsigned.
+### Preview builds
 
-Windows uses Windows PowerShell to wait for the running app to quit, open the MSI, and wait for Windows Installer. On Mac, the app opens a separate Installer instance and waits for it to close. Follow the system prompts and close the installer when finished. The helper removes the temporary package and reopens the app, including after cancellation. It leaves files you downloaded yourself untouched.
+Token Monitor checks GitHub once at launch. Turn this off under **••• → Settings → Check for updates on startup**. The automatic check stays quiet if you’re offline or already up to date. Choose **••• → Check for updates** for a visible result.
 
-If your device blocks the helper or installer, follow your device’s software policy. For a manual update, quit the app, run the matching package from [Releases](https://github.com/yiming-b/Token_monitor/releases/latest), and reopen Token Monitor.
+1. Confirm a newer stable version to download the MSI for Windows or the PKG for Mac. Token Monitor checks the SHA-256 digest against the GitHub release asset. A failed check stops installation.
+2. The verified installer opens from **Downloads**. Existing files are preserved. If opening fails or you cancel, you can open it again from Downloads. Token Monitor no longer deletes installers. If macOS offers to move it to the Trash, choose **Keep** to retain it.
+3. Save any changes in Token Monitor before proceeding. Installation closes the installed copy for your session and can force it to quit if it stops responding. After a successful interactive installation, look for the new icon in the tray or menu bar. You can also open Token Monitor from Start or Applications.
+4. First use defaults to manual refresh, detailed view and normal mode. Upgrades keep saved settings. You can hide any mode by clicking the tray or menu bar icon again.
+
+The preview uses the existing version number for testing. It won’t appear as an update to 1.1.0. Both preview packages still lack a verified publisher signature. See the [signing guide](SIGNING.md).
+
+### Upgrading from the published version
+
+An older copy still uses its original updater. If it fails to open an installer or the download disappears, download the matching package directly from [Releases](https://github.com/yiming-b/Token_monitor/releases/latest). Quit the old app, open the downloaded package and follow the prompts. Follow your device’s software policy if installation is blocked.
 
 ## Storage and removal
 
@@ -200,7 +209,7 @@ Select **Send feedback** from the **•••** menu. Copy the address into your
 
 ## Build and test
 
-[VERSION](../VERSION) is the shared release number for Windows and Mac. Both packaging scripts check the version embedded in the app. Tag the matching commit with a leading `v` and put both installers and `SHA256SUMS.txt` on the same GitHub release.
+[VERSION](../VERSION) is the shared release number for Windows and Mac. Both packaging scripts check the version embedded in the app. Keep preview builds on a branch. Only publish when the maintainer explicitly requests a release. See the [signing guide](SIGNING.md) before generating release checksums.
 
 On macOS with Xcode command line tools, run `bash macos/package.sh` from the repository root. It builds both architectures, creates an ad-hoc signed app, packages it and checks the extracted installer payload. The window tests require a graphical session. The [GitHub Actions workflow](../.github/workflows/mac.yml) runs the same script in two stages with simulated data. It uses an Intel host by default and checks for both Intel and Apple silicon slices in the installed app. The Mac sources are in `macos/`.
 

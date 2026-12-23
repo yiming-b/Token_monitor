@@ -2,6 +2,8 @@
 
 Check how much **Codex** and **Claude Code** usage you have left across your accounts. Token Monitor lives in the Windows system tray or the Mac menu bar. Pin it while you work, or turn on **Ninja mode** for a three-second glance.
 
+> **Unreleased preview** · This branch shows the proposed toolbar and installer changes. The demo video and downloads below are for the published 1.1.0 release. The screenshots use the preview build.
+
 <p align="center">
   <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4"><img src="docs/demo.webp" width="234" alt="Ten-second demo showing Codex and Claude Code usage, followed by a three-second glance in Ninja mode"></a><br>
   <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4">Download the 10-second demo with sound (MP4)</a>
@@ -24,9 +26,9 @@ The app starts quietly with no taskbar or Dock button. Your cards and preference
 
 **Updates** — Token Monitor checks GitHub once at startup and only prompts when a newer stable version is available. You decide whether to install it. To disable the check, open **••• → Settings** and clear **Check for updates on startup**. You can still choose **••• → Check for updates** at any time.
 
-**Upgrading from an earlier version?** In 1.0.1, use the monitor logo → **Check for updates**. In 1.0.0 or earlier, quit the app and run the new installer. See the [update guide](docs/REFERENCE.md#updating-the-app) for details.
+**Preview behavior** — Confirm an update to save the verified installer in Downloads and open it. Save any edits before starting installation. Setup closes the installed copy and launches the new one. Fresh profiles start in **manual refresh**, **detailed view**, and **normal mode**. Upgrades keep your accounts and preferences. See the [update guide](docs/REFERENCE.md#updating-the-app) for older versions.
 
-> Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your operating system may warn you or block installation.
+> Both installers are unsigned. The Mac app is ad-hoc signed and has no Apple notarization. Your operating system may warn you or block installation. See the [signing guide](docs/SIGNING.md) for the steps to verify the publisher in future builds.
 
 ## Prerequisites
 
@@ -50,7 +52,7 @@ Each percentage is the **allowance remaining** for the period shown. For example
 
 ## Ninja mode
 
-Click the **window button** between the view switch and **×**. Each click advances to the next mode. The icon shows which one is active.
+Click the **window button** at the far right of the toolbar. Each click advances to the next mode. The icon shows which one is active.
 
 | Normal · outlined window | Ninja · mask | Pinned · pin |
 | :---: | :---: | :---: |
@@ -67,8 +69,6 @@ Click the **window button** between the view switch and **×**. Each click advan
 
 *Previews use simulated accounts. Click any image to see it at full size.*
 
-| To do this | Use this control |
-| --- | --- |
 The toolbar reads from left to right.
 
 | Control | How to use it |
@@ -78,7 +78,8 @@ The toolbar reads from left to right.
 | **Clock / circular arrow** | The clock means **automatic** and the arrow means **manual**. Click to switch. Right-click (or Control-click on Mac) for Settings. Choose **1 second to 1 hour**. The app remembers your interval when you switch back. |
 | **Grid / list** | Switch between detailed and compact views. Hover over a compact tile for details. |
 | **Window / mask / pin** | Cycle through [normal, Ninja, and pinned modes](#ninja-mode). |
-| **×** | Hide the panel. Automatic refresh continues in the background. |
+
+**Hide the panel** by clicking the tray or menu bar icon again, even when pinned. Automatic refresh continues while the panel is hidden.
 
 **Refresh immediately** with **••• → Refresh now**, **F5** on Windows, or **⌘R** on Mac. The toolbar clock and arrow change the schedule.
 
