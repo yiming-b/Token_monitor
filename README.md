@@ -3,7 +3,7 @@
 See how much **Codex** and **Claude Code** usage you have left across multiple accounts in one panel. Open it from the Windows system tray or Mac menu bar. Pin it while you work or use **Ninja mode** for a three-second glance.
 
 <p align="center">
-  <a href="docs/demo.mp4?raw=true"><img src="docs/demo.webp" width="800" alt="Token Monitor shows three sample accounts. Claude Code has 8% left this week. The grid switches to compact view. Ninja mode hides the panel after three seconds, and a click on the gold coin brings it back."></a><br>
+  <a href="docs/demo.mp4?raw=true"><img src="docs/demo.webp" width="800" alt="Compare Detailed and Compact views, then see how Normal, Ninja and Pinned modes work. In the demo, a cartoon ninja and the panel disappear in a puff of smoke after three seconds."></a><br>
   <a href="docs/demo.mp4?raw=true"><strong>Watch the 20-second demo with sound</strong> (MP4)</a>
 </p>
 
