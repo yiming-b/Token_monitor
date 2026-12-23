@@ -5,6 +5,7 @@ Run with Python 3 and Pillow when changing the design. No runtime dependencies.
 import math
 import random
 from pathlib import Path
+
 from PIL import Image, ImageDraw
 
 gold, white = "#ffcf59", "#f6f9ff"
@@ -185,7 +186,7 @@ def atlas(name, cols, width, height, frame):
 if __name__ == "__main__":
     # Sample the same timeline as the 20s demo. Frame 0 starts at the tray click.
     for name, palette in outfits.items():
-        atlas(name, 6, 162, 126, lambda i: ninja(13.5 + i / 12, outfit=palette))
+        atlas(name, 6, 162, 126, lambda i, colors=palette: ninja(13.5 + i / 12, outfit=colors))
     for name, palette in scarves.items():
-        atlas(name, 6, 162, 126, lambda i: ninja(13.5 + i / 12, scarf=palette))
+        atlas(name, 6, 162, 126, lambda i, colors=palette: ninja(13.5 + i / 12, scarf=colors))
     atlas("smoke", 4, 336, 280, lambda i: poof(16.55 + i / 14))
