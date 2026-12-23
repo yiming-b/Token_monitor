@@ -15,7 +15,8 @@ sealed partial class Editor : Window
 
     public Editor(Window owner, string title)
     {
-        Owner = owner;
+        // An update can arrive at startup before the tray panel has a window handle.
+        if (owner.IsLoaded) Owner = owner;
         Title = title;
         Background = Color(Paper);
         Foreground = Color(Ink);
@@ -75,37 +76,72 @@ sealed partial class Editor : Window
         error.Visibility = Visibility.Visible;
     }
 
-    public string? DownloadUpdate(WindowsRelease release)
+    public string? UpdatePackage(Func<Task<WindowsRelease>> lookup, Action openReleases)
     {
         PrepareWindow();
-        body.Children.Add(Text($"Downloading Token Monitor {release.Number}", 16, Ink, true));
-        body.Children.Add(Hint("The installer will open after the download is verified."));
-        body.Children.Add(new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0, 14, 0, 12) });
-        var cancel = Button("Cancel", "Cancel download", Close);
-        cancel.HorizontalAlignment = HorizontalAlignment.Right;
-        cancel.IsCancel = true;
-        body.Children.Add(cancel);
+        var heading = Text("Checking for updates", 16, Ink, true);
+        var detail = Hint($"Installed version: {WindowsRelease.Current}");
+        var progress = new ProgressBar { IsIndeterminate = true, Height = 5, Margin = new Thickness(0, 14, 0, 0) };
         var stop = new CancellationTokenSource();
-        Exception? failure = null;
         string? package = null;
-        Closed += (_, _) => stop.Cancel();
+        var cancel = Button("Cancel", "Cancel", Close);
+        cancel.IsCancel = true;
+        var download = Button("Download and open", "Download and open", () => { });
+        var releases = Button("Open GitHub Releases", "Open GitHub Releases", () => { Close(); openReleases(); });
+        download.Visibility = releases.Visibility = Visibility.Collapsed;
+        cancel.Margin = new Thickness(0, 0, 6, 0);
+        var buttons = Row(cancel, download, releases);
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        buttons.Margin = new Thickness(0, 16, 0, 0);
+        body.Children.Add(heading);
+        body.Children.Add(detail);
+        body.Children.Add(progress);
+        body.Children.Add(buttons);
+
+        void Failure(string message)
+        {
+            if (!IsVisible) return;
+            heading.Text = message;
+            detail.Text = "Try again later or download the installer from GitHub.";
+            progress.Visibility = Visibility.Collapsed;
+            releases.Visibility = Visibility.Visible;
+        }
+
+        Closed += (_, _) => { stop.Cancel(); stop.Dispose(); };
         Loaded += async (_, _) =>
         {
-            try
+            WindowsRelease latest;
+            try { latest = await lookup(); }
+            catch { Failure("Couldn’t check for updates"); return; }
+            if (!IsVisible) return;
+            progress.Visibility = Visibility.Collapsed;
+            if (latest.Number <= WindowsRelease.Current)
             {
-                var file = await release.DownloadAsync(stop.Token);
-                if (!stop.IsCancellationRequested) package = file;
+                heading.Text = "You’re up to date";
+                cancel.Content = cancel.ToolTip = "Done";
+                System.Windows.Automation.AutomationProperties.SetName(cancel, "Done");
+                return;
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-            catch (Exception ex) { failure = ex; }
-            finally
+            heading.Text = $"Token Monitor {latest.Number} is available";
+            detail.Text = "Save the verified package in Downloads and open Windows Installer? Installation closes the running copy and starts the new version.";
+            download.Visibility = Visibility.Visible;
+            download.Click += async (_, _) =>
             {
-                if (IsVisible) Close();
-                stop.Dispose();
-            }
+                download.Visibility = Visibility.Collapsed;
+                heading.Text = $"Downloading Token Monitor {latest.Number}";
+                detail.Text = "Windows Installer will open after verification.";
+                progress.Visibility = Visibility.Visible;
+                try
+                {
+                    var file = await latest.DownloadAsync(stop.Token);
+                    if (!IsVisible) return;
+                    package = file;
+                    Close();
+                }
+                catch { Failure("Couldn’t download or verify the installer"); }
+            };
         };
         ShowDialog();
-        if (failure != null) throw new IOException("Download failed.", failure);
         return package;
     }
 

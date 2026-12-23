@@ -17,6 +17,28 @@ static class Smoke
         Write(12);
         var settings = new Settings { Seconds = null, Accounts = [new Account(Source.File, "Sample", data)] };
         var window = new MonitorWindow(settings, path, lookupClaude: false) { Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
+        void CheckUpdateDialog(bool startup, Func<Task<WindowsRelease>> lookup, string expected)
+        {
+            bool seen = false;
+            var inspection = window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+            {
+                var dialog = Application.Current.Windows.OfType<Editor>().SingleOrDefault(w => w.IsVisible);
+                if (dialog == null) return;
+                try
+                {
+                    dialog.UpdateLayout();
+                    seen = HasText(dialog, expected) && dialog.Owner == (window.IsLoaded ? window : null);
+                    if (expected == "You’re up to date") Preview(dialog, "update-current");
+                }
+                finally { dialog.Close(); }
+            });
+            window.CheckUpdates(startup, lookup).GetAwaiter().GetResult();
+            inspection.Abort();
+            if (!seen) throw new Exception("Missing update dialog: " + expected);
+        }
+        CheckUpdateDialog(true, () => Task.FromResult(new WindowsRelease(new Version(99, 0, 0), "unused", null)),
+            "Token Monitor 99.0.0 is available");
+        Console.WriteLine("PASS startup update prompt before first tray click");
         window.Show();
         try
         {
@@ -35,6 +57,12 @@ static class Smoke
             window.CheckUpdates(true, () => Task.FromException<WindowsRelease>(new IOException("offline"))).GetAwaiter().GetResult();
             if (checks != 1) throw new Exception("Expected a single check on startup");
             Console.WriteLine("PASS disabled, up-to-date and offline startup checks stay quiet");
+            CheckUpdateDialog(false, CurrentVersion, "You’re up to date");
+            CheckUpdateDialog(false, () => Task.FromException<WindowsRelease>(new IOException("offline")), "Couldn’t check for updates");
+            var pending = new TaskCompletionSource<WindowsRelease>();
+            CheckUpdateDialog(false, () => pending.Task, "Checking for updates");
+            pending.SetResult(CurrentVersion().Result);
+            Console.WriteLine("PASS manual update progress, cancellation, offline and current version dialogs");
             if (HasText(window, "Remaining usage")) throw new Exception("Old header still visible");
             window.UpdateLayout();
             if (HasText(window, "  Add") || HasText(window, "If you have any suggestion or advice, please email yiming.bian1217@gmail.com"))
