@@ -101,7 +101,7 @@ struct Dashboard: View {
                 Divider()
                 Button("Quit Token Monitor") { NSApp.terminate(nil) }
             } label: {
-                ToolbarGlyph(.more)
+                Image(nsImage: ToolbarGlyph.moreImage).frame(width: 24, height: 24)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("More").accessibilityLabel("More")

@@ -2,9 +2,23 @@ import SwiftUI
 
 // Match the Windows toolbar's 16-unit box and line weight, independent of font metrics.
 struct ToolbarGlyph: View {
-    enum Symbol { case more, refresh, manual, auto, grid, list, normal, ninja, pin }
+    enum Symbol { case refresh, manual, auto, grid, list, normal, ninja, pin }
     let symbol: Symbol
     init(_ symbol: Symbol) { self.symbol = symbol }
+
+    // The native borderless Menu needs an image label. A custom SwiftUI
+    // shape can collapse to an empty menu when its indicator is hidden.
+    static let moreImage: NSImage = {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
+            NSColor.black.setFill()
+            for x: CGFloat in [2, 8, 14] {
+                NSBezierPath(ovalIn: NSRect(x: x - 1.35, y: 6.65, width: 2.7, height: 2.7)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 
     private var drawing: Path {
         var p = Path()
@@ -19,8 +33,6 @@ struct ToolbarGlyph: View {
             p.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
         }
         switch symbol {
-        case .more:
-            for x: CGFloat in [2, 8, 14] { circle(x, 8, 0.65) }
         case .refresh:
             p.move(to: CGPoint(x: 14.5, y: 5.5))
             p.addCurve(to: CGPoint(x: 8, y: 1.5), control1: CGPoint(x: 13.45, y: 3),
