@@ -39,7 +39,7 @@ private final class UsagePanel: NSPanel {
         let variant = dark ? "dark" : "light"
         let size = NSSize(width: 20, height: 20)
         let image = NSImage(size: size)
-        // Template images lose the gold coin. Only the frame changes color.
+        // Template images lose the gold coin. The dark variant outlines the magnifier in white.
         image.isTemplate = false
         for pixels in [20, 40] {
             guard let url = Bundle.main.url(forResource: "tray-\(variant)-\(pixels)", withExtension: "png"),

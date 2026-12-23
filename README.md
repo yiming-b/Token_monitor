@@ -2,7 +2,7 @@
 
 Check how much **Codex** and **Claude Code** usage you have left across your accounts. Token Monitor lives in the Windows system tray or the Mac menu bar. Pin it while you work, or turn on **Ninja mode** for a three-second glance.
 
-> **Unreleased preview** · This branch shows the proposed toolbar and installer changes. The demo video and downloads below are for the published 1.1.0 release, which still uses the monitor icon. Look for the **eye with a gold coin** in the preview. The screenshots show the preview build.
+> **Unreleased preview** · This branch shows the proposed toolbar and installer changes. The demo video and downloads below are for the published 1.1.0 release, which still uses the monitor icon. Look for the **gold coin with a magnifying glass** in the preview. The screenshots show the preview build.
 
 <p align="center">
   <a href="https://github.com/yiming-b/Token_monitor/raw/refs/heads/main/docs/demo.mp4"><img src="docs/demo.webp" width="234" alt="Ten-second demo showing Codex and Claude Code usage, followed by a three-second glance in Ninja mode"></a><br>
