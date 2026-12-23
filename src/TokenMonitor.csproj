@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets/*.png;Assets/LICENSE.txt" />
+    <EmbeddedResource Include="TokenMonitor.ico;TokenMonitorDark.ico" />
     <Using Include="System.IO" />
     <Using Remove="System.Windows.Forms;System.Drawing" />
     <InternalsVisibleTo Include="TokenMonitor.Tests" />

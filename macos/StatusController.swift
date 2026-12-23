@@ -35,14 +35,29 @@ private final class UsagePanel: NSPanel {
     private var preferredCorner: NSPoint?
     private let positionKey = "TokenMonitor.panelTopLeft"
 
+    private func trayImage(dark: Bool) -> NSImage {
+        let variant = dark ? "dark" : "light"
+        let size = NSSize(width: 20, height: 20)
+        let image = NSImage(size: size)
+        // Template images lose the gold coin. Only the frame changes color.
+        image.isTemplate = false
+        for pixels in [20, 40] {
+            guard let url = Bundle.main.url(forResource: "tray-\(variant)-\(pixels)", withExtension: "png"),
+                  let rep = NSBitmapImageRep(contentsOf: url) else { continue }
+            rep.size = size
+            image.addRepresentation(rep)
+        }
+        return image
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let button = item.button!
-        let icon = Bundle.main.url(forResource: "monitor", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
-            ?? NSImage(size: NSSize(width: 20, height: 20))
-        icon.size = NSSize(width: 20, height: 20)
-        icon.isTemplate = true
-        button.image = icon
+        let light = trayImage(dark: false), dark = trayImage(dark: true)
+        button.publisher(for: \.effectiveAppearance, options: [.initial, .new])
+            .sink { [weak button] appearance in
+                button?.image = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            }.store(in: &subscriptions)
         button.toolTip = "Token Monitor"
         button.target = self
         button.action = #selector(click)
@@ -273,6 +288,11 @@ private final class UsagePanel: NSPanel {
         setbuf(stdout, nil)
         try? await Task.sleep(nanoseconds: 350_000_000)
         precondition(!panel.isVisible && NSApp.activationPolicy() == .accessory && item.button?.image != nil)
+        for dark in [true, false] {
+            let image = trayImage(dark: dark)
+            precondition(!image.isTemplate && image.representations.map(\.pixelsWide).sorted() == [20, 40])
+        }
+        print("PASS color menu bar icons for both appearances and display scales")
         try! await testClickRefresh()
         show()
         for (count, columns, rows) in [(1,1,1), (2,2,1), (3,3,1), (4,2,2), (5,3,2), (2,2,1)] {

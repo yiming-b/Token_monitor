@@ -11,7 +11,8 @@ sealed class Tray : IDisposable
     readonly MonitorWindow panel;
     readonly Forms.ContextMenuStrip menu = new();
     readonly Forms.NotifyIcon icon;
-    readonly System.Drawing.Icon image;
+    readonly System.Drawing.Icon light = LoadIcon(false);
+    readonly System.Drawing.Icon dark = LoadIcon(true);
     readonly DispatcherTimer dismiss = new() { Interval = TimeSpan.FromMilliseconds(180) };
     Rect anchor;
 
@@ -24,7 +25,6 @@ sealed class Tray : IDisposable
         // A tool window stays out of Alt+Tab even while the panel is open.
         const int exStyle = -20, toolWindow = 0x80;
         SetWindowLong(hwnd, exStyle, GetWindowLong(hwnd, exStyle) | toolWindow);
-        image = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application;
         menu.Items.Add("Show Token Monitor", null, (_, _) => Show());
         menu.Items.Add("Refresh now", null, (_, _) => panel.RefreshNow());
         menu.Items.Add("Reset location", null, (_, _) => ResetLocation());
@@ -36,7 +36,8 @@ sealed class Tray : IDisposable
         }
         panel.ExitRequested += Exit;
         menu.Items.Add("Quit Token Monitor", null, (_, _) => Exit());
-        icon = new Forms.NotifyIcon { Text = "Token Monitor", Icon = image, ContextMenuStrip = menu, Visible = true };
+        icon = new Forms.NotifyIcon { Text = "Token Monitor", Icon = TrayIcon(), ContextMenuStrip = menu, Visible = true };
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         icon.MouseClick += (_, e) =>
         {
             if (e.Button == Forms.MouseButtons.Left) PrimaryClick();
@@ -54,6 +55,31 @@ sealed class Tray : IDisposable
         {
             if (panel.IsVisible && !panel.HasCustomPosition) Position();
         };
+    }
+
+    static System.Drawing.Icon LoadIcon(bool dark)
+    {
+        var name = dark ? "TokenMonitorDark.ico" : "TokenMonitor.ico";
+        using var stream = typeof(Tray).Assembly.GetManifestResourceStream(typeof(Tray), name)!;
+        return new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+    }
+
+    System.Drawing.Icon TrayIcon()
+    {
+        // The taskbar uses the system theme, independently of the app theme.
+        try
+        {
+            const string key = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+            return Microsoft.Win32.Registry.GetValue(key, "SystemUsesLightTheme", 1) is 0 ? dark : light;
+        }
+        catch (UnauthorizedAccessException) { return light; }
+        catch (System.Security.SecurityException) { return light; }
+        catch (IOException) { return light; }
+    }
+
+    void OnPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        panel.Dispatcher.InvokeAsync(() => { if (icon.Visible) icon.Icon = TrayIcon(); });
     }
 
     bool HasDialog => panel.OwnedWindows.OfType<Window>().Any(w => w.IsVisible);
@@ -100,10 +126,12 @@ sealed class Tray : IDisposable
     public void Dispose()
     {
         dismiss.Stop();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         icon.Visible = false;
         icon.Dispose();
         menu.Dispose();
-        image.Dispose();
+        light.Dispose();
+        dark.Dispose();
     }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
