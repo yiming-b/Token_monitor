@@ -69,7 +69,7 @@ static class Smoke
                 throw new Exception("Unexpected banner action or feedback footer");
             Click(window, "More");
             var labels = Find<Button>(window.MenuPopup!.Child).Select(b => b.ToolTip as string);
-            if (!labels.SequenceEqual(new[] { "Add account", "Refresh now (F5)", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" })
+            if (!labels.SequenceEqual(new[] { "Add account", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" })
                 || Find<TextBlock>(window.MenuPopup.Child).Any(t => t.Text.EndsWith('…') || t.Text.EndsWith("...")))
                 throw new Exception("Missing icon menu item");
             PreviewControl((FrameworkElement)window.MenuPopup.Child, "icon-menu");
@@ -104,7 +104,12 @@ static class Smoke
                 value.Text = "1";
                 Click(dialog, "Save changes");
             });
+            bool ManualToolbar() => Find<Button>(window).Single(b => Equals(b.ToolTip, "Refresh now (F5)")).IsVisible &&
+                Find<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh").Content is System.Windows.Shapes.Path;
+            if (ManualToolbar() || Find<Button>(window).Any(b => Equals(b.ToolTip, "Refresh now (F5)") && b.IsVisible))
+                throw new Exception("Auto mode should only show the clock");
             Click(window, "Toggle refresh");
+            if (!ManualToolbar()) throw new Exception("Missing manual gearshift or refresh button");
             if (settings.Seconds != null || settings.AutoSeconds != 1) throw new Exception("Quick manual toggle failed");
             Click(window, "Toggle refresh");
             if (settings.Seconds != 1) throw new Exception("Interval was lost");
@@ -320,6 +325,9 @@ static class Smoke
             fields[1].SelectedIndex = (int)MeterColors.Ocean;
             Find<Slider>(dialog).Single().Value = 35;
             fields[2].SelectedIndex = 1;
+            if (Themes.CardGlass.GradientStops[0].Color == beforeTheme || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001 ||
+                settings.Theme == WindowTheme.Midnight || Settings.Load(path).Theme == WindowTheme.Midnight)
+                throw new Exception("Appearance must preview before saving without changing the profile");
             Find<CheckBox>(dialog).Single().IsChecked = false;
             Click(dialog, "Save changes");
         });
@@ -331,10 +339,10 @@ static class Smoke
         WithDialog(window, "Settings", dialog =>
         {
             Click(dialog, "Reset appearance");
-            if (Find<Slider>(dialog).Single().Value != 15) throw new Exception("Appearance reset failed");
+            if (Find<Slider>(dialog).Single().Value != 15 || Math.Abs(Themes.PanelGlass.Opacity - .85) > .001) throw new Exception("Appearance reset failed");
             Click(dialog, "Cancel");
         });
-        if (settings.Theme != WindowTheme.Midnight || settings.Transparency != 35)
+        if (settings.Theme != WindowTheme.Midnight || settings.Transparency != 35 || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001)
             throw new Exception("Cancel changed preferences");
         Console.WriteLine("PASS appearance, startup update preference, clock format, reset and cancellation");
         if (cards[0].Background != Themes.CardGlass || beforeTheme == Themes.CardGlass.GradientStops[0].Color)
@@ -529,7 +537,7 @@ static class Smoke
                         0, System.Windows.Input.MouseButton.Right) { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
                 return;
             }
-            if (tip is "Add account" or "Refresh now (F5)" or "Send feedback" or "Settings" or "Exit Token Monitor")
+            if (tip is "Add account" or "Send feedback" or "Settings" or "Exit Token Monitor")
             {
                 Click(window, "More");
                 root = panel.MenuPopup!.Child;

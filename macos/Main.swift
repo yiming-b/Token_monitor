@@ -71,6 +71,9 @@ struct Launcher {
     }
     let detail = try render(Dashboard(model: model), "detail")
     model.prefs.compact = true
+    model.prefs.toggleRefresh()
+    _ = try render(Dashboard(model: model), "auto")
+    model.prefs.toggleRefresh()
     model.prefs.ninja = true
     _ = try render(Dashboard(model: model), "ninja")
     model.prefs.ninja = false

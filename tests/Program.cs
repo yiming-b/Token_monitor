@@ -423,6 +423,11 @@ static class Tests
                 $"square compact cards in {theme}");
         }
         Themes.Apply(WindowTheme.Light);
+        var refreshSwitch = Descendants(root).OfType<System.Windows.Controls.Button>().Single(b =>
+            System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh");
+        refreshSwitch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        SavePreview("auto");
+        refreshSwitch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         window.CycleWindowMode();
         SavePreview("ninja");
         window.CycleWindowMode();

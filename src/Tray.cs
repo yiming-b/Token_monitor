@@ -26,7 +26,6 @@ sealed class Tray : IDisposable
         const int exStyle = -20, toolWindow = 0x80;
         SetWindowLong(hwnd, exStyle, GetWindowLong(hwnd, exStyle) | toolWindow);
         menu.Items.Add("Show Token Monitor", null, (_, _) => Show());
-        menu.Items.Add("Refresh now", null, (_, _) => panel.RefreshNow());
         menu.Items.Add("Reset location", null, (_, _) => ResetLocation());
         menu.Items.Add(new Forms.ToolStripSeparator());
         void Exit()

@@ -189,7 +189,7 @@ sealed partial class Editor : Window
         };
     }
 
-    public bool Configure(Settings settings)
+    public bool Configure(Settings settings, Action<Settings> preview)
     {
         PrepareWindow();
         var interval = settings.Seconds;
@@ -216,15 +216,6 @@ sealed partial class Editor : Window
         var shortBar = new Border { Width = 30, Height = 8, Margin = new Thickness(9, 0, 0, 0), CornerRadius = new(4) };
         var longBar = new Border { Width = 30, Height = 8, Margin = new Thickness(8, 0, 0, 0), CornerRadius = new(4) };
         Option("Meter colors", colors, Row(shortBar, longBar));
-        void Swatches()
-        {
-            var pair = Themes.MeterPalette((WindowTheme)theme.SelectedItem, (MeterColors)colors.SelectedIndex);
-            shortBar.Background = Color(pair.Short);
-            longBar.Background = Color(pair.Long);
-        }
-        theme.SelectionChanged += (_, _) => Swatches();
-        colors.SelectionChanged += (_, _) => Swatches();
-        Swatches();
         var transparency = new Slider
         {
             Minimum = 0, Maximum = 60, Value = settings.Transparency, TickFrequency = 5, IsSnapToTickEnabled = true
@@ -232,10 +223,27 @@ sealed partial class Editor : Window
         var amount = Text($"{settings.Transparency}%", 14, Ink, true);
         amount.Width = 76;
         amount.TextAlignment = TextAlignment.Right;
-        transparency.ValueChanged += (_, _) => amount.Text = $"{transparency.Value:0}%";
         Option("Transparency", transparency, amount);
         var clock = new ComboBox { ItemsSource = new[] { "24-hour", "12-hour" }, SelectedIndex = settings.TwelveHour ? 1 : 0 };
         Option("Clock", clock);
+        var draft = settings with { };
+        void Preview()
+        {
+            draft.Theme = (WindowTheme)theme.SelectedItem;
+            draft.MeterColors = (MeterColors)colors.SelectedIndex;
+            draft.Transparency = (int)transparency.Value;
+            draft.TwelveHour = clock.SelectedIndex == 1;
+            amount.Text = $"{draft.Transparency}%";
+            var pair = Themes.MeterPalette(draft.Theme, draft.MeterColors);
+            shortBar.Background = Color(pair.Short);
+            longBar.Background = Color(pair.Long);
+            preview(draft);
+        }
+        theme.SelectionChanged += (_, _) => Preview();
+        colors.SelectionChanged += (_, _) => Preview();
+        transparency.ValueChanged += (_, _) => Preview();
+        clock.SelectionChanged += (_, _) => Preview();
+        Preview();
         var reset = Button("Reset appearance", "Reset appearance", () =>
         {
             theme.SelectedItem = WindowTheme.Light;
@@ -283,11 +291,11 @@ sealed partial class Editor : Window
             if (seconds == null) { Warn("Enter 1–3600 whole seconds or 1–60 whole minutes."); return; }
             settings.AutoSeconds = seconds.Value;
             settings.Seconds = auto.IsChecked == true ? seconds : null;
-            settings.Theme = (WindowTheme)theme.SelectedItem;
-            settings.MeterColors = (MeterColors)colors.SelectedIndex;
-            settings.Transparency = (int)transparency.Value;
+            settings.Theme = draft.Theme;
+            settings.MeterColors = draft.MeterColors;
+            settings.Transparency = draft.Transparency;
             settings.CheckOnStartup = startup.IsChecked == true;
-            settings.TwelveHour = clock.SelectedIndex == 1;
+            settings.TwelveHour = draft.TwelveHour;
             DialogResult = true;
         };
         Finish();

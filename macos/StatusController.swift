@@ -126,7 +126,7 @@ private final class UsagePanel: NSPanel {
     @objc private func click() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             let menu = NSMenu()
-            for (text, action) in [("Show Token Monitor", #selector(show)), ("Refresh now", #selector(refresh)), ("Reset location", #selector(resetPosition)), ("Quit Token Monitor", #selector(quit))] {
+            for (text, action) in [("Show Token Monitor", #selector(show)), ("Reset location", #selector(resetPosition)), ("Quit Token Monitor", #selector(quit))] {
                 menu.addItem(withTitle: text, action: action, keyEquivalent: "").target = self
             }
             if let button = item.button {
@@ -340,9 +340,18 @@ private final class UsagePanel: NSPanel {
             if let frame = editor?.frame, let area = editor?.screen?.visibleFrame {
                 precondition(abs(frame.midX - area.midX) < 2 && abs(frame.midY - area.midY) < 2)
             }
+            if tool == .settings {
+                var draft = model.prefs
+                draft.theme = .midnight
+                draft.transparency = 40
+                draft.meterColors = .berry
+                draft.twelveHour = true
+                model.appearancePreview = draft
+                precondition(model.appearance.theme == .midnight && model.prefs.theme == .light)
+            }
             editor?.close()
             try? await Task.sleep(nanoseconds: 300_000_000)
-            precondition(model.utility == nil && panel.isVisible)
+            precondition(model.utility == nil && panel.isVisible && model.appearancePreview == nil)
         }
         print("PASS settings and feedback windows return to the widget")
         model.prefs.cycleWindowMode()

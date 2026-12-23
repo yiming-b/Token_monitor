@@ -37,6 +37,25 @@ extension Notification.Name {
 
 private struct RefreshSwitch: NSViewRepresentable {
     @ObservedObject var model: Monitor
+    private static let gearshift: NSImage = {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
+            let path = NSBezierPath()
+            path.lineWidth = 1.9
+            path.lineCapStyle = .round
+            for x: CGFloat in [2, 8, 14] {
+                path.move(to: NSPoint(x: x, y: 2))
+                path.line(to: NSPoint(x: x, y: 14))
+            }
+            path.move(to: NSPoint(x: 2, y: 8))
+            path.line(to: NSPoint(x: 14, y: 8))
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
     final class Switch: NSButton {
         var settings: (() -> Void)?
         var toggle: (() -> Void)?
@@ -63,8 +82,8 @@ private struct RefreshSwitch: NSViewRepresentable {
         let tip = auto ? "Auto · Switch to manual" : "Manual · Switch to auto"
         button.toolTip = tip + ". Right-click for Settings."
         button.setAccessibilityLabel(tip)
-        button.image = NSImage(systemSymbolName: auto ? "clock" : "arrow.clockwise", accessibilityDescription: tip)
-        button.contentTintColor = NSColor(model.prefs.theme[0])
+        button.image = auto ? NSImage(systemSymbolName: "clock", accessibilityDescription: tip) : Self.gearshift
+        button.contentTintColor = NSColor(model.appearance.theme[0])
         button.isEnabled = context.environment.isEnabled
     }
 }
@@ -86,7 +105,7 @@ private struct NinjaMask: View {
 struct Dashboard: View {
     @ObservedObject var model: Monitor
     var compact: Bool { model.prefs.compact }
-    var theme: Theme { model.prefs.theme }
+    var theme: Theme { model.appearance.theme }
     var columns: Int {
         let count = model.prefs.accounts.count
         return compact ? (count == 4 ? 2 : min(3, max(1, count))) : 1
@@ -108,7 +127,6 @@ struct Dashboard: View {
         HStack(spacing: narrow ? 1 : 7) {
             Menu {
                 Button("Add account") { model.editing = Account() }
-                Button("Refresh now") { model.refresh(force: true) }
                 Button("Settings") { model.utility = .settings }
                 Divider()
                 Button(model.checkingUpdates ? "Checking for updates" : "Check for updates") {
@@ -124,13 +142,18 @@ struct Dashboard: View {
             .help("More").accessibilityLabel("More")
             HStack(spacing: 4) {
                 Text("Last refresh").foregroundColor(theme.secondaryText)
-                Text(model.prefs.time(model.lastRefresh)).monospacedDigit().fontWeight(.semibold)
+                Text(model.appearance.time(model.lastRefresh)).monospacedDigit().fontWeight(.semibold)
                 Spacer(minLength: 0)
             }
             .font(.system(size: narrow ? 11 : 12)).lineLimit(1).minimumScaleFactor(0.85)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(DragSurface()).help("Drag to move Token Monitor")
             RefreshSwitch(model: model).frame(width: 22, height: 24)
+            if model.prefs.seconds == 0 {
+                Button { model.refresh(force: true) } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 22, height: 24)
+                }.help("Refresh now (⌘R)").accessibilityLabel("Refresh now")
+            }
             Button { model.prefs.compact.toggle() } label: {
                 Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
             }.help(compact ? "Detailed view" : "Compact view")
@@ -168,7 +191,7 @@ struct Dashboard: View {
         .background {
             ZStack {
                 Backdrop()
-                theme[1].opacity(model.prefs.backgroundOpacity)
+                theme[1].opacity(model.appearance.backgroundOpacity)
                 LinearGradient(colors: [.white.opacity(theme.dark ? 0.08 : 0.45), .clear, theme[4].opacity(0.13)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
             }

@@ -40,12 +40,17 @@ struct WidgetSettings: View {
         _interval = State(initialValue: String(prefs.interval))
     }
 
-    private func save() {
+    private var appearance: Preferences {
         var prefs = model.prefs
         prefs.theme = theme
         prefs.meterColors = colors
         prefs.transparency = Int(transparency)
         prefs.twelveHour = twelveHour
+        return prefs
+    }
+
+    private func save() {
+        var prefs = appearance
         prefs.checkOnStartup = updates
         prefs.autoSeconds = Int(interval) ?? prefs.interval
         prefs.seconds = manual ? 0 : Int(interval) ?? 60
@@ -96,6 +101,14 @@ struct WidgetSettings: View {
                     .disabled(!(1...3600).contains(Int(interval) ?? 0)).keyboardShortcut(.defaultAction)
             }
         }.padding(22).frame(width: 436)
+        .onChange(of: theme) { _ in preview() }
+        .onChange(of: colors) { _ in preview() }
+        .onChange(of: transparency) { _ in preview() }
+        .onChange(of: twelveHour) { _ in preview() }
+    }
+
+    private func preview() {
+        if model.utility == .settings { model.appearancePreview = appearance }
     }
 }
 

@@ -60,7 +60,6 @@ sealed partial class MonitorWindow
         }
         void Rule() => options.Children.Add(new Border { Background = Color(Edge), Height = 1, Margin = new Thickness(6, 4, 6, 4) });
         var add = Item("\uE710", "Add account", "Add account", () => Edit(null));
-        Item("\uE72C", "Refresh now", "Refresh now (F5)", RefreshNow);
         Item("\uE713", "Settings", "Settings", Schedule);
         Rule();
         Item("\uE895", checking ? "Checking for updates" : "Check for updates", "Check for updates",

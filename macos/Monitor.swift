@@ -57,7 +57,13 @@ struct Preferences: Codable {
     @Published var readings = [UUID: Reading]()
     @Published var now = Date()
     @Published var editing: Account?
-    @Published var utility: UtilityPanel?
+    // Appearance drafts affect the dashboard only. Saving or closing the
+    // settings window ends the preview without writing intermediate values.
+    @Published var appearancePreview: Preferences?
+    var appearance: Preferences { appearancePreview ?? prefs }
+    @Published var utility: UtilityPanel? {
+        didSet { if utility != .settings { appearancePreview = nil } }
+    }
     @Published var lastRefresh: Date?
     @Published var checkingUpdates = false
     func checkUpdates(startup: Bool = false) {
@@ -193,7 +199,7 @@ struct Tile: View {
     let account: Account
     @State private var hover = false
     var compact: Bool { model.prefs.compact }
-    var theme: Theme { model.prefs.theme }
+    var theme: Theme { model.appearance.theme }
     var reading: Reading { model.readings[account.id] ?? Reading() }
     var tier: String {
         account.tier.isEmpty ? reading.tier.replacingOccurrences(of: "_", with: " ").capitalized : account.tier
@@ -213,7 +219,7 @@ struct Tile: View {
         let value = q.value(model.now)
         let color = (value ?? 100) <= 10 ? Color(red: 0.79, green: 0.44, blue: 0.42) :
             (value ?? 100) <= 25 ? Color(red: 0.76, green: 0.56, blue: 0.32) :
-            (model.prefs.meterColors ?? .automatic).color(theme, weekly: q.minutes >= 10080)
+            (model.appearance.meterColors ?? .automatic).color(theme, weekly: q.minutes >= 10080)
         return VStack(spacing: compact ? 3 : 6) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(q.label(compact)).font(.system(size: compact ? 11 : 13, weight: .medium)).foregroundStyle(theme.secondaryText)
@@ -265,7 +271,7 @@ struct Tile: View {
         .foregroundStyle(theme[0])
         .background {
             let shape = RoundedRectangle(cornerRadius: compact ? 19 : 22, style: .continuous)
-            let opacity = model.prefs.backgroundOpacity
+            let opacity = model.appearance.backgroundOpacity
             shape.fill(LinearGradient(colors: [theme[2].opacity(opacity), theme[2].opacity(opacity * 0.62)],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(shape.strokeBorder(reading.error == nil ? Color.white.opacity(theme.dark ? 0.18 : 0.85) : .orange.opacity(0.65)))

@@ -1,17 +1,22 @@
 Add-Type -AssemblyName System.Drawing
-# Draw the monitor and pixel coin at native sizes for Windows and macOS.
-function Paint-RoundedRect($g,$brush,$x,$y,$w,$h,$r) {
+# The token is the iris. Only the eye outline changes with the system bar.
+function Paint-Eye($g,$ink,$size) {
     $path = [Drawing.Drawing2D.GraphicsPath]::new()
+    $pen = [Drawing.Pen]::new($ink,[single]15)
     try {
-        $d = 2 * $r
-        $path.AddArc($x,$y,$d,$d,180,90)
-        $path.AddArc(($x+$w-$d),$y,$d,$d,270,90)
-        $path.AddArc(($x+$w-$d),($y+$h-$d),$d,$d,0,90)
-        $path.AddArc($x,($y+$h-$d),$d,$d,90,90)
+        $g.ScaleTransform($size/256.0,$size/256.0)
+        $path.AddBezier(10,128,62,22,194,22,246,128)
+        $path.AddBezier(246,128,194,234,62,234,10,128)
         $path.CloseFigure()
-        $g.FillPath($brush,$path)
-    } finally { $path.Dispose() }
+        $pen.LineJoin = 'Round'
+        $g.DrawPath($pen,$path)
+    } finally {
+        $g.ResetTransform()
+        $pen.Dispose()
+        $path.Dispose()
+    }
 }
+
 # The small sprites keep the highlight and shadow separate at tray resolution.
 $coins = @{
     8 = @(
@@ -79,21 +84,8 @@ function New-MonitorIconBytes([int]$size, [bool]$dark) {
         $ink = if ($dark) { [Drawing.Brushes]::White } else { [Drawing.Brushes]::Black }
         $g.SmoothingMode = 'AntiAlias'
         $g.PixelOffsetMode = 'Half'
-        # Snap edges to whole pixels so the tray outline never loses a side.
-        $border = [int][Math]::Round($size/16)
-        $inset = [int][Math]::Floor($size/64)
-        $center = [int][Math]::Round(104*$size/256)
-        $height = [int][Math]::Round(184*$size/256)
-        $width = $size - 2*$inset
-        $start = $center - [int][Math]::Ceiling($height/2)
-        $radius = [int][Math]::Round(27*$size/256)
-        $leg = [int][Math]::Max(1.0,[Math]::Round(10*$size/256))
-        $base = $size - [Math]::Round($size/14) - $border
-        $g.FillRectangle($ink,($size/2-$leg),($start+$height-1),(2*$leg),($base-$start-$height+2))
-        Paint-RoundedRect $g $ink ($size/4) $base ($size/2) $border ($border/3)
-        Paint-RoundedRect $g $ink $inset $start $width $height $radius
-        $g.CompositingMode = 'SourceCopy'
-        Paint-RoundedRect $g ([Drawing.Brushes]::Transparent) ($inset+$border) ($start+$border) ($width-2*$border) ($height-2*$border) ([Math]::Max(0.5,($radius-$border)))
+        Paint-Eye $g $ink $size
+        $center = $size/2
         $g.SmoothingMode = 'None'
         $sprite = $coins[[Math]::Min(16,[int]($size/2))]
         $step = $size / (2 * $sprite.Count)

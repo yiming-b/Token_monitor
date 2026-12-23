@@ -13,7 +13,8 @@ sealed partial class MonitorWindow : Window
     readonly Settings settings;
     readonly Border header;
     readonly StackPanel actions;
-    readonly Button refreshMode, view, windowMode;
+    readonly Button refreshMode, refreshNow, view, windowMode;
+    Settings? appearancePreview;
     readonly TextBlock stamp = Text("", 12, Ink, true);
     readonly TextBlock label = Text("Last refresh", 12, Muted);
     DateTime? lastRefresh;
@@ -109,7 +110,8 @@ sealed partial class MonitorWindow : Window
         IsVisibleChanged += (_, _) => ScheduleNinja();
         IsEnabledChanged += (_, _) => ScheduleNinja();
         UpdateWindowMode();
-        actions = Row(refreshMode, view, windowMode);
+        refreshNow = Icon("\uE72C", "Refresh now (F5)", RefreshNow, Ink);
+        actions = Row(refreshMode, refreshNow, view, windowMode);
         stamp.Margin = new Thickness(5, 0, 0, 0);
         var title = Row(menuButton, label, stamp);
         header = Box(Pair(title, actions), "#00000000", 0, new Thickness());
@@ -307,7 +309,7 @@ sealed partial class MonitorWindow : Window
     internal void UpdateStamp(DateTime? completed = null)
     {
         lastRefresh = completed ?? lastRefresh;
-        stamp.Text = settings.Time(lastRefresh);
+        stamp.Text = (appearancePreview ?? settings).Time(lastRefresh);
         stamp.ToolTip = "Last successful refresh · F5 to refresh now";
     }
 
@@ -342,9 +344,24 @@ sealed partial class MonitorWindow : Window
     void Schedule()
     {
         var dialog = new Editor(this, "Settings");
-        if (!dialog.Configure(settings)) return;
-        Themes.Apply(settings.Theme, settings.MeterColors, settings.Transparency);
-        UpdateStamp();
+        void Preview(Settings draft)
+        {
+            appearancePreview = draft;
+            Themes.Apply(draft.Theme, draft.MeterColors, draft.Transparency);
+            UpdateStamp();
+        }
+        try
+        {
+            if (!dialog.Configure(settings, Preview)) return;
+        }
+        finally
+        {
+            // Configure commits the draft only on Save. Cancel, Escape and
+            // closing the dialog all restore the original, still-live panel.
+            appearancePreview = null;
+            Themes.Apply(settings.Theme, settings.MeterColors, settings.Transparency);
+            UpdateStamp();
+        }
         UpdateRate();
         Save();
     }
@@ -352,7 +369,14 @@ sealed partial class MonitorWindow : Window
     void UpdateRate()
     {
         var auto = settings.Seconds != null;
-        refreshMode.Content = Glyph(auto ? "\uE823" : "\uE72C", 15, Ink);
+        refreshNow.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
+        refreshMode.Content = auto ? Glyph("\uE823", 15, Ink) : new System.Windows.Shapes.Path
+        {
+            Width = 16, Height = 16, Stroke = Color(Ink), StrokeThickness = 1.9,
+            StrokeStartLineCap = System.Windows.Media.PenLineCap.Round,
+            StrokeEndLineCap = System.Windows.Media.PenLineCap.Round,
+            Data = System.Windows.Media.Geometry.Parse("M2,2 V14 M8,2 V14 M14,2 V14 M2,8 H14")
+        };
         refreshMode.ToolTip = (auto ? "Auto · Switch to manual" : "Manual · Switch to auto") + ". Right-click for Settings.";
         AutomationProperties.SetHelpText(refreshMode, (string)refreshMode.ToolTip);
         next = DateTimeOffset.UtcNow.AddSeconds(settings.Seconds ?? 0);
