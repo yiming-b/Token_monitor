@@ -105,7 +105,7 @@ static class Smoke
                 Click(dialog, "Save changes");
             });
             bool ManualToolbar() => Find<Button>(window).Single(b => Equals(b.ToolTip, "Refresh now (F5)")).IsVisible &&
-                Find<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh").Content is System.Windows.Shapes.Path;
+                Find<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh").Content is System.Windows.Shapes.Path { Tag: ToolbarGlyph.Symbol.Manual };
             if (ManualToolbar() || Find<Button>(window).Any(b => Equals(b.ToolTip, "Refresh now (F5)") && b.IsVisible))
                 throw new Exception("Auto mode should only show the clock");
             Click(window, "Toggle refresh");

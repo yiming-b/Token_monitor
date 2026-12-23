@@ -37,25 +37,6 @@ extension Notification.Name {
 
 private struct RefreshSwitch: NSViewRepresentable {
     @ObservedObject var model: Monitor
-    private static let gearshift: NSImage = {
-        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
-            let path = NSBezierPath()
-            path.lineWidth = 1.9
-            path.lineCapStyle = .round
-            for x: CGFloat in [2, 8, 14] {
-                path.move(to: NSPoint(x: x, y: 2))
-                path.line(to: NSPoint(x: x, y: 14))
-            }
-            path.move(to: NSPoint(x: 2, y: 8))
-            path.line(to: NSPoint(x: 14, y: 8))
-            NSColor.black.setStroke()
-            path.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }()
-
     final class Switch: NSButton {
         var settings: (() -> Void)?
         var toggle: (() -> Void)?
@@ -70,7 +51,7 @@ private struct RefreshSwitch: NSViewRepresentable {
         let button = Switch(frame: .zero)
         button.title = ""
         button.isBordered = false
-        button.imagePosition = .imageOnly
+        button.isTransparent = true
         button.target = button
         button.action = #selector(Switch.clicked)
         button.toggle = { [weak model] in model?.prefs.toggleRefresh() }
@@ -82,23 +63,7 @@ private struct RefreshSwitch: NSViewRepresentable {
         let tip = auto ? "Auto · Switch to manual" : "Manual · Switch to auto"
         button.toolTip = tip + ". Right-click for Settings."
         button.setAccessibilityLabel(tip)
-        button.image = auto ? NSImage(systemSymbolName: "clock", accessibilityDescription: tip) : Self.gearshift
-        button.contentTintColor = NSColor(model.appearance.theme[0])
         button.isEnabled = context.environment.isEnabled
-    }
-}
-
-private struct NinjaMask: View {
-    let theme: Theme
-    var body: some View {
-        ZStack {
-            Circle()
-            Capsule().fill(theme[1]).frame(width: 13, height: 5)
-            HStack(spacing: 4) {
-                Circle().frame(width: 2, height: 2)
-                Circle().frame(width: 2, height: 2)
-            }
-        }.frame(width: 17, height: 17)
     }
 }
 
@@ -124,7 +89,7 @@ struct Dashboard: View {
         return "Normal · Click for Ninja mode (3 seconds)"
     }
     var banner: some View {
-        HStack(spacing: narrow ? 1 : 7) {
+        HStack(spacing: narrow ? 0 : 6) {
             Menu {
                 Button("Add account") { model.editing = Account() }
                 Button("Settings") { model.utility = .settings }
@@ -136,7 +101,7 @@ struct Dashboard: View {
                 Divider()
                 Button("Quit Token Monitor") { NSApp.terminate(nil) }
             } label: {
-                Image(systemName: "ellipsis").frame(width: 22, height: 24)
+                ToolbarGlyph(.more)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("More").accessibilityLabel("More")
@@ -150,21 +115,20 @@ struct Dashboard: View {
             .overlay(DragSurface()).help("Drag to move Token Monitor")
             if model.prefs.seconds == 0 {
                 Button { model.refresh(force: true) } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 22, height: 24)
+                    ToolbarGlyph(.refresh)
                 }.help("Refresh now (⌘R)").accessibilityLabel("Refresh now")
             }
-            RefreshSwitch(model: model).frame(width: 22, height: 24)
+            ToolbarGlyph(model.prefs.seconds > 0 ? .auto : .manual)
+                .overlay(RefreshSwitch(model: model).frame(width: 24, height: 24))
             Button { model.prefs.compact.toggle() } label: {
-                Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
+                ToolbarGlyph(compact ? .list : .grid)
             }.help(compact ? "Detailed view" : "Compact view")
+                .accessibilityLabel(compact ? "Detailed view" : "Compact view")
             Button { model.prefs.cycleWindowMode() } label: {
-                Group {
-                    if model.prefs.ninja == true { NinjaMask(theme: theme) }
-                    else { Image(systemName: model.prefs.pinned ? "pin.fill" : "rectangle") }
-                }.frame(width: 22, height: 24)
+                ToolbarGlyph(model.prefs.ninja == true ? .ninja : model.prefs.pinned ? .pin : .normal)
             }.help(modeHint).accessibilityLabel(modeHint)
         }
-        .buttonStyle(.plain).foregroundColor(theme[0]).font(.system(size: narrow ? 12 : 14, weight: .medium))
+        .buttonStyle(.plain).foregroundColor(theme[0])
         .padding(.horizontal, narrow ? 9 : 14)
         .padding(.top, 4)
         .frame(height: compact ? 32 : 38)

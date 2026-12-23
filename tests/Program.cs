@@ -427,6 +427,11 @@ static class Tests
             System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh");
         var refreshNow = Descendants(root).OfType<System.Windows.Controls.Button>().Single(b =>
             System.Windows.Automation.AutomationProperties.GetName(b) == "Refresh now (F5)");
+        var icons = Descendants(root).OfType<System.Windows.Shapes.Path>().Where(p => p.Tag is ToolbarGlyph.Symbol).ToList();
+        var centerY = icons[0].TranslatePoint(new Point(8, 8), root).Y;
+        Check(icons.Count == 5 && icons.All(p => p.ActualHeight == 16 && p.ActualWidth == 16 &&
+            p.StrokeThickness == 1.4 && Math.Abs(p.TranslatePoint(new Point(8, 8), root).Y - centerY) < .01),
+            "toolbar glyphs share a centered 16 by 16 square and stroke width");
         var manualPosition = refreshSwitch.TranslatePoint(new Point(), root);
         Check(refreshNow.TranslatePoint(new Point(), root).X + refreshNow.ActualWidth <= manualPosition.X,
             "manual refresh button sits to the left of the switch");

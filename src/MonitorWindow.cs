@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using static TokenMonitor.UI;
+using Symbol = TokenMonitor.ToolbarGlyph.Symbol;
 
 namespace TokenMonitor;
 
@@ -88,16 +89,17 @@ sealed partial class MonitorWindow : Window
         panel.Effect = new DropShadowEffect { ShadowDepth = 2, BlurRadius = 16, Opacity = .16 };
         Content = panel;
 
-        menuButton = Icon("\uE712", "More", ShowMenu, Ink);
-        refreshMode = Icon("", "Toggle refresh", () =>
+        menuButton = ToolbarGlyph.Control("More", ShowMenu);
+        menuButton.Content = ToolbarGlyph.Draw(Symbol.More);
+        refreshMode = ToolbarGlyph.Control("Toggle refresh", () =>
         {
             settings.ToggleRefresh();
             UpdateRate();
             Save();
-        }, Ink);
+        });
         refreshMode.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; Schedule(); };
-        view = Icon("", "Switch view", () => SetCompact(!settings.Compact), Ink);
-        windowMode = Icon("", "Window mode", CycleWindowMode, Ink);
+        view = ToolbarGlyph.Control("Switch view", () => SetCompact(!settings.Compact));
+        windowMode = ToolbarGlyph.Control("Window mode", CycleWindowMode);
         ninjaTimer.Tick += (_, _) =>
         {
             ninjaTimer.Stop();
@@ -110,7 +112,8 @@ sealed partial class MonitorWindow : Window
         IsVisibleChanged += (_, _) => ScheduleNinja();
         IsEnabledChanged += (_, _) => ScheduleNinja();
         UpdateWindowMode();
-        refreshNow = Icon("\uE72C", "Refresh now (F5)", RefreshNow, Ink);
+        refreshNow = ToolbarGlyph.Control("Refresh now (F5)", RefreshNow);
+        refreshNow.Content = ToolbarGlyph.Draw(Symbol.Refresh);
         actions = Row(refreshNow, refreshMode, view, windowMode);
         stamp.Margin = new Thickness(5, 0, 0, 0);
         var title = Row(menuButton, label, stamp);
@@ -187,13 +190,12 @@ sealed partial class MonitorWindow : Window
         settings.Compact = compact;
         cards.SetView(compact);
         Width = compact ? Math.Max(266, 36 + 122 * cards.Columns) : 404;
-        menuButton.Width = menuButton.Height = Narrow ? 23 : 29;
         menuButton.Margin = new Thickness(0, 0, Narrow ? 2 : 6, 0);
         label.FontSize = stamp.FontSize = Narrow ? 11 : 12;
-        foreach (var action in actions.Children.OfType<Button>())
+        foreach (var action in actions.Children.OfType<Button>().Append(menuButton))
             action.Width = action.Height = Narrow ? 24 : 30;
         header.Padding = new Thickness(Narrow ? 9 : 12, compact ? 6 : 8, Narrow ? 9 : 12, compact ? 1 : 2);
-        view.Content = Glyph(compact ? "\uE8FD" : "\uE80A", 15, Ink);
+        view.Content = ToolbarGlyph.Draw(compact ? Symbol.List : Symbol.Grid);
         var tip = compact ? "Detailed view" : "Compact view";
         view.ToolTip = tip;
         AutomationProperties.SetName(view, tip);
@@ -213,19 +215,7 @@ sealed partial class MonitorWindow : Window
     void UpdateWindowMode()
     {
         Topmost = settings.Pinned;
-        windowMode.Content = settings.Ninja ? new System.Windows.Shapes.Path
-        {
-            Fill = Color(Ink),
-            Data = System.Windows.Media.Geometry.Parse(
-                "F0 M0,8.5 A8.5,8.5 0 1 1 17,8.5 A8.5,8.5 0 1 1 0,8.5 Z " +
-                "M4.5,6 H12.5 A2.5,2.5 0 0 1 12.5,11 H4.5 A2.5,2.5 0 0 1 4.5,6 Z " +
-                "M4.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z M10.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z")
-        } : Topmost
-            ? Glyph("\uE718", 16, Ink)
-            : new System.Windows.Shapes.Rectangle
-            {
-                Stroke = Color(Ink), StrokeThickness = 1.5, RadiusX = 2, RadiusY = 2, Width = 16, Height = 12
-            };
+        windowMode.Content = ToolbarGlyph.Draw(settings.Ninja ? Symbol.Ninja : Topmost ? Symbol.Pin : Symbol.Normal);
         windowMode.ToolTip = settings.Ninja ? "Ninja · Click to pin" :
             Topmost ? "Pinned · Click for normal mode" : "Normal · Click for Ninja mode (3 seconds)";
         AutomationProperties.SetName(windowMode, "Window mode");
@@ -370,13 +360,7 @@ sealed partial class MonitorWindow : Window
     {
         var auto = settings.Seconds != null;
         refreshNow.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
-        refreshMode.Content = auto ? Glyph("\uE823", 15, Ink) : new System.Windows.Shapes.Path
-        {
-            Width = 16, Height = 16, Stroke = Color(Ink), StrokeThickness = 1.9,
-            StrokeStartLineCap = System.Windows.Media.PenLineCap.Round,
-            StrokeEndLineCap = System.Windows.Media.PenLineCap.Round,
-            Data = System.Windows.Media.Geometry.Parse("M2,2 V14 M8,2 V14 M14,2 V14 M2,8 H14")
-        };
+        refreshMode.Content = ToolbarGlyph.Draw(auto ? Symbol.Auto : Symbol.Manual);
         refreshMode.ToolTip = (auto ? "Auto · Switch to manual" : "Manual · Switch to auto") + ". Right-click for Settings.";
         AutomationProperties.SetHelpText(refreshMode, (string)refreshMode.ToolTip);
         next = DateTimeOffset.UtcNow.AddSeconds(settings.Seconds ?? 0);

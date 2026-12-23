@@ -77,6 +77,9 @@ struct Launcher {
     model.prefs.ninja = true
     _ = try render(Dashboard(model: model), "ninja")
     model.prefs.ninja = false
+    model.prefs.pinned = true
+    _ = try render(Dashboard(model: model), "pinned")
+    model.prefs.pinned = false
     for theme in Theme.allCases {
         model.prefs.theme = theme
         let compact = try render(Dashboard(model: model), theme.rawValue)
