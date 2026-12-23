@@ -21,14 +21,27 @@ static class Smoke
         try
         {
             Wait(() => HasText(window, "88%"));
+            var checks = 0;
+            Task<WindowsRelease> CurrentVersion()
+            {
+                checks++;
+                return Task.FromResult(new WindowsRelease(WindowsRelease.Current, "unused", null));
+            }
+            settings.CheckOnStartup = false;
+            window.CheckUpdates(true, CurrentVersion).GetAwaiter().GetResult();
+            if (checks != 0) throw new Exception("Disabled startup check contacted the release service");
+            settings.CheckOnStartup = true;
+            window.CheckUpdates(true, CurrentVersion).GetAwaiter().GetResult();
+            window.CheckUpdates(true, () => Task.FromException<WindowsRelease>(new IOException("offline"))).GetAwaiter().GetResult();
+            if (checks != 1) throw new Exception("Expected a single check on startup");
+            Console.WriteLine("PASS disabled, up-to-date and offline startup checks stay quiet");
             if (HasText(window, "Remaining usage")) throw new Exception("Old header still visible");
-            window.RevealBanner();
             window.UpdateLayout();
             if (HasText(window, "  Add") || HasText(window, "If you have any suggestion or advice, please email yiming.bian1217@gmail.com"))
                 throw new Exception("Unexpected banner action or feedback footer");
-            Click(window, "Token Monitor menu");
+            Click(window, "More");
             var labels = Find<Button>(window.MenuPopup!.Child).Select(b => b.ToolTip as string);
-            if (!labels.SequenceEqual(new[] { "Add account", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" })
+            if (!labels.SequenceEqual(new[] { "Add account", "Refresh now (F5)", "Settings", "Check for updates", "Send feedback", "Exit Token Monitor" })
                 || Find<TextBlock>(window.MenuPopup.Child).Any(t => t.Text.EndsWith('…') || t.Text.EndsWith("...")))
                 throw new Exception("Missing icon menu item");
             PreviewControl((FrameworkElement)window.MenuPopup.Child, "icon-menu");
@@ -41,7 +54,7 @@ static class Smoke
                     throw new Exception("Missing feedback options");
                 Click(dialog, "Done");
             });
-            Console.WriteLine("PASS icon menu commands and clean footer");
+            Console.WriteLine("PASS More commands and permanent toolbar");
             TestPhoto(window, folder);
             Write(24);
             Click(window, "Refresh now (F5)");
@@ -63,9 +76,13 @@ static class Smoke
                 value.Text = "1";
                 Click(dialog, "Save changes");
             });
+            Click(window, "Toggle refresh");
+            if (settings.Seconds != null || settings.AutoSeconds != 1) throw new Exception("Quick manual toggle failed");
+            Click(window, "Toggle refresh");
+            if (settings.Seconds != 1) throw new Exception("Interval was lost");
             Write(50);
             Wait(() => HasText(window, "50%"));
-            WithDialog(window, "Refresh settings", dialog =>
+            WithDialog(window, "Refresh context", dialog =>
             {
                 Find<RadioButton>(dialog).First().IsChecked = true;
                 Click(dialog, "Save changes");
@@ -158,18 +175,10 @@ static class Smoke
         if (window.IsVisible || window.ShowInTaskbar) throw new Exception("Expected a silent tray launch");
         tray.Show();
         Wait(() => HasText(window, "80%"));
-        if (!window.IsVisible || window.Width != 158 || window.ShowInTaskbar)
+        if (!window.IsVisible || window.Width != 266 || window.ShowInTaskbar)
             throw new Exception("Unexpected tray panel dimensions");
-        window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
-            { RoutedEvent = System.Windows.Input.Mouse.MouseEnterEvent });
-        window.UpdateLayout();
-        if (!window.BannerVisible || !window.FooterVisible) throw new Exception("Both bars should appear");
-        if (!window.IsMouseOver)
-        {
-            window.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0)
-                { RoutedEvent = System.Windows.Input.Mouse.MouseLeaveEvent });
-            Wait(() => !window.BannerVisible && !window.FooterVisible);
-        }
+        if (!HasText(window, "Last refresh") || HasText(window, "Snapshot"))
+            throw new Exception("Expected a single permanent toolbar");
         window.Close();
         if (window.IsVisible) throw new Exception("Expected close to hide");
         Write(40);
@@ -189,7 +198,7 @@ static class Smoke
         Wait(() => quiet.ElapsedMilliseconds > 250);
         if (!window.IsVisible || !HasText(window, "81%"))
             throw new Exception("Manual mode without Ninja should keep the existing reading");
-        Click(window, "Ninja mode · Hide after 3 seconds");
+        Click(window, "Window mode");
         window.Hide();
         tray.PrimaryClick();
         Wait(() => window.IsVisible && HasText(window, "71%"));
@@ -198,7 +207,8 @@ static class Smoke
         Write(38);
         tray.PrimaryClick();
         Wait(() => window.IsVisible && HasText(window, "62%"));
-        Click(window, "Turn off Ninja mode");
+        Click(window, "Window mode");
+        Click(window, "Window mode");
         Console.WriteLine("PASS tray clicks refresh all mode combinations except manual without Ninja");
         // The tray opens on the pointer's monitor. SystemParameters.WorkArea
         // describes only the primary display, which may be somewhere else.
@@ -211,8 +221,7 @@ static class Smoke
         Click(window, "Hide panel");
         if (quit || window.IsVisible) throw new Exception("Close should only hide the panel");
         tray.Show();
-        Click(window, "Keep on top");
-        Click(window, "Ninja mode · Hide after 3 seconds");
+        Click(window, "Window mode");
         if (window.Topmost || !Settings.Load(Path.Combine(folder, "tray-settings.json")).Ninja)
             throw new Exception("Ninja mode should replace pin and persist");
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -223,16 +232,25 @@ static class Smoke
         Wait(() => !window.IsVisible);
         if (elapsed.Elapsed.TotalSeconds < 2.9) throw new Exception("Reopen needs a fresh three seconds");
         tray.Show();
-        Click(window, "Turn off Ninja mode");
-        if (settings.Ninja || window.Topmost) throw new Exception("Ninja mode should turn off independently");
-        Click(window, "Ninja mode · Hide after 3 seconds");
-        Click(window, "Keep on top");
+        Click(window, "Window mode");
         if (!window.Topmost || settings.Ninja) throw new Exception("Pin should replace Ninja mode");
         elapsed.Restart();
         Wait(() => elapsed.Elapsed.TotalSeconds >= 3.25);
         if (!window.IsVisible) throw new Exception("Pinned panel unexpectedly hidden");
         Console.WriteLine("PASS Ninja mode timing, reopening, persistence and pin override");
-        Click(window, "Unpin window");
+        Click(window, "Window mode");
+        if (window.Topmost || settings.Ninja) throw new Exception("Expected normal mode");
+        var target = SystemParameters.VirtualScreenLeft - 97;
+        window.MovePanel(target, 90);
+        window.SetCompact(true);
+        window.Hide();
+        tray.Show();
+        window.UpdateLayout();
+        if (Math.Abs(window.Left - target) > 1 || Math.Abs(window.Top - 90) > 1)
+            throw new Exception("Partially off-screen placement changed");
+        tray.ResetLocation();
+        if (window.HasCustomPosition || Math.Abs(window.Left - target) < 1) throw new Exception("Reset failed");
+        Console.WriteLine("PASS preserve dragged position and reset location");
         window.Hide();
         tray.Show();
         Click(window, "Exit Token Monitor");
@@ -272,13 +290,14 @@ static class Smoke
             fields[0].SelectedItem = WindowTheme.Midnight;
             fields[1].SelectedIndex = (int)MeterColors.Ocean;
             Find<Slider>(dialog).Single().Value = 35;
-            Find<CheckBox>(dialog).Single().IsChecked = true;
+            fields[2].SelectedIndex = 1;
+            Find<CheckBox>(dialog).Single().IsChecked = false;
             Click(dialog, "Save changes");
         });
         var persisted = Settings.Load(path);
         if (!persisted.Compact || persisted.Theme != WindowTheme.Midnight || persisted.Transparency != 35 ||
-            persisted.MeterColors != MeterColors.Ocean || !persisted.AlwaysShowControls || !window.FooterVisible ||
-            !window.BannerVisible || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001)
+            persisted.MeterColors != MeterColors.Ocean || persisted.CheckOnStartup || !persisted.TwelveHour ||
+            !HasText(window, "Last refresh") || Math.Abs(Themes.PanelGlass.Opacity - .65) > .001)
             throw new Exception("View or theme did not persist");
         WithDialog(window, "Settings", dialog =>
         {
@@ -288,7 +307,7 @@ static class Smoke
         });
         if (settings.Theme != WindowTheme.Midnight || settings.Transparency != 35)
             throw new Exception("Cancel changed preferences");
-        Console.WriteLine("PASS appearance persistence, both bars, reset and cancellation");
+        Console.WriteLine("PASS appearance, startup update preference, clock format, reset and cancellation");
         if (cards[0].Background != Themes.CardGlass || beforeTheme == Themes.CardGlass.GradientStops[0].Color)
             throw new Exception("Theme did not repaint existing card");
         Click(window, "Detailed view");
@@ -447,6 +466,7 @@ static class Smoke
         {
             var dialog = window.OwnedWindows.OfType<Editor>().Single();
             dialog.Opacity = 0;
+            if (dialog.WindowStartupLocation != WindowStartupLocation.CenterScreen) failure = new Exception("Dialog should center on screen");
             try { edit(dialog); }
             catch (Exception e) { failure = e; }
             finally { if (dialog.IsVisible) dialog.Close(); }
@@ -472,11 +492,17 @@ static class Smoke
         DependencyObject root = window;
         if (window is MonitorWindow panel)
         {
-            panel.RevealBanner();
             window.UpdateLayout();
-            if (tip is "Add account" or "Send feedback" or "Settings" or "Exit Token Monitor")
+            if (tip == "Refresh context")
             {
-                Click(window, "Token Monitor menu");
+                Find<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Toggle refresh")
+                    .RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+                        0, System.Windows.Input.MouseButton.Right) { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent });
+                return;
+            }
+            if (tip is "Add account" or "Refresh now (F5)" or "Send feedback" or "Settings" or "Exit Token Monitor")
+            {
+                Click(window, "More");
                 root = panel.MenuPopup!.Child;
             }
         }

@@ -90,7 +90,18 @@ record Settings
     public WindowTheme Theme { get; set; }
     public MeterColors MeterColors { get; set; }
     public int Transparency { get; set; } = 15;
-    public bool AlwaysShowControls { get; set; }
+    public bool CheckOnStartup { get; set; } = true;
+    public bool TwelveHour { get; set; }
+    public int AutoSeconds { get; set; } = 60;
+    public bool CustomPosition { get; set; }
+    public void ToggleRefresh()
+    {
+        if (Seconds is int current) { AutoSeconds = current; Seconds = null; }
+        else Seconds = AutoSeconds;
+    }
+
+    public string Time(DateTime? date) =>
+        date?.ToString(TwelveHour ? "hh:mm tt" : "HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "—";
     public double? Left { get; set; }
     public double? Top { get; set; }
 
@@ -114,6 +125,7 @@ record Settings
                 || (a.Path.Length != 0 && !Path.IsPathFullyQualified(a.Path))) ||
             s.Accounts.Distinct().Count() != s.Accounts.Count)
             throw new InvalidDataException("Invalid account or refresh settings.");
+        if (s.AutoSeconds is < 1 or > 3600) s.AutoSeconds = 60;
         return s;
     }
 

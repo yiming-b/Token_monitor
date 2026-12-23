@@ -4,64 +4,33 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media.Effects;
-using System.Windows.Threading;
 using static TokenMonitor.UI;
 
 namespace TokenMonitor;
 
 sealed partial class MonitorWindow
 {
-    readonly DispatcherTimer hideBanner = new() { Interval = TimeSpan.FromMilliseconds(220) };
     readonly Button menuButton;
     internal Popup? MenuPopup { get; private set; }
     internal bool MenuOpen => MenuPopup?.IsOpen == true;
-    internal bool BannerVisible => header.Visibility == Visibility.Visible;
-    internal bool FooterVisible => footer.Visibility == Visibility.Visible;
-    internal double FooterHeight => footer.Height + footer.Margin.Top + footer.Margin.Bottom;
     internal event Action? ExitRequested;
     bool checking;
 
     void SetupBanner()
     {
-        HideControls();
-        MouseEnter += (_, _) => RevealBanner();
-        MouseLeave += (_, _) => hideBanner.Start();
-        hideBanner.Tick += (_, _) =>
-        {
-            hideBanner.Stop();
-            if (!IsMouseOver && !MenuOpen && Mouse.LeftButton != MouseButtonState.Pressed)
-                HideControls();
-            else if (!IsMouseOver && !MenuOpen) hideBanner.Start();
-        };
         IsVisibleChanged += (_, _) =>
         {
-            if (IsVisible) return;
-            hideBanner.Stop();
-            if (MenuPopup != null) MenuPopup.IsOpen = false;
-            HideControls();
+            if (!IsVisible && MenuPopup != null) MenuPopup.IsOpen = false;
         };
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Tab) RevealBanner();
             if (e.Key == Key.F10 || e.SystemKey == Key.F10)
             {
                 e.Handled = true;
-                RevealBanner();
                 UpdateLayout();
                 ShowMenu();
             }
         };
-    }
-
-    void HideControls()
-    {
-        header.Visibility = footer.Visibility = settings.AlwaysShowControls ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    internal void RevealBanner()
-    {
-        hideBanner.Stop();
-        header.Visibility = footer.Visibility = Visibility.Visible;
     }
 
     void ShowMenu()
@@ -91,6 +60,7 @@ sealed partial class MonitorWindow
         }
         void Rule() => options.Children.Add(new Border { Background = Color(Edge), Height = 1, Margin = new Thickness(6, 4, 6, 4) });
         var add = Item("\uE710", "Add account", "Add account", () => Edit(null));
+        Item("\uE72C", "Refresh now", "Refresh now (F5)", RefreshNow);
         Item("\uE713", "Settings", "Settings", Schedule);
         Rule();
         Item("\uE895", checking ? "Checking for updates" : "Check for updates", "Check for updates",
@@ -107,7 +77,7 @@ sealed partial class MonitorWindow
             if (e.Key == Key.Escape) { popup.IsOpen = false; e.Handled = true; }
         };
         popup.Opened += (_, _) => { ninjaTimer.Stop(); add.Focus(); };
-        popup.Closed += (_, _) => { if (IsVisible) hideBanner.Start(); ScheduleNinja(); };
+        popup.Closed += (_, _) => ScheduleNinja();
         popup.IsOpen = true;
     }
 
@@ -117,21 +87,22 @@ sealed partial class MonitorWindow
         catch { MessageBox.Show(this, fallback, Title); }
     }
 
-    async Task CheckUpdates()
+    internal async Task CheckUpdates(bool startup = false, Func<Task<WindowsRelease>>? lookup = null)
     {
-        if (checking) return;
+        if (checking || (startup && !settings.CheckOnStartup)) return;
         checking = true;
         bool installing = false;
         try
         {
-            var latest = await WindowsRelease.LatestAsync();
-            if (closed) return;
+            var latest = await (lookup ?? WindowsRelease.LatestAsync)();
+            if (closed || (startup && !settings.CheckOnStartup)) return;
             if (latest.Number <= WindowsRelease.Current)
             {
-                MessageBox.Show(this, $"You’re up to date.\nToken Monitor {WindowsRelease.Current} for Windows", Title);
+                if (startup) return;
+                MessageBox.Show($"You’re up to date.\nToken Monitor {WindowsRelease.Current} for Windows", Title);
                 return;
             }
-            if (MessageBox.Show(this, $"Token Monitor {latest.Number} is available. You have {WindowsRelease.Current}.\n\n" +
+            if (MessageBox.Show($"Token Monitor {latest.Number} is available. You have {WindowsRelease.Current}.\n\n" +
                 "Download and verify the unsigned installer from GitHub? Token Monitor will quit, open Windows Installer, and reopen when it closes.",
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             installing = true;
@@ -143,9 +114,9 @@ sealed partial class MonitorWindow
         }
         catch (Exception)
         {
-            if (closed) return;
+            if (closed || (startup && !installing)) return;
             var message = installing ? "Couldn’t prepare the verified installer." : "Couldn’t check for updates.";
-            if (MessageBox.Show(this, message + " Open GitHub Releases in your browser?",
+            if (MessageBox.Show(message + " Open GitHub Releases in your browser?",
                 Title, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                 OpenLink(WindowsRelease.Page, WindowsRelease.Page);
         }

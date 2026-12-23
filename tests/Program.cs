@@ -78,7 +78,9 @@ static class Tests
             var config = Path.Combine(path, "monitor.json");
             File.WriteAllText(config, """{"Theme":"Forest","Accounts":[]}""");
             var previous = Settings.Load(config);
-            Check(!previous.Ninja && previous.Theme == WindowTheme.Forest && previous.Transparency == 15 && !previous.AlwaysShowControls
+            var afternoon = new DateTime(2026, 1, 1, 13, 4, 39);
+            Check(previous.Time(afternoon) == "13:04" && (previous with { TwelveHour = true }).Time(afternoon) == "01:04 PM", "minute-only toolbar clocks");
+            Check(!previous.Ninja && previous.Theme == WindowTheme.Forest && previous.Transparency == 15 && previous.CheckOnStartup && !previous.TwelveHour
                 && previous.MeterColors == MeterColors.Automatic, "older appearance preferences load with defaults");
             using (var locked = File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
@@ -364,7 +366,6 @@ static class Tests
         settings.Accounts.Add(new Account(Source.Claude, "ClaudeCode_1"));
         settings.Accounts.Add(new Account(Source.Codex, "ChatGPT_2"));
         var window = new MonitorWindow(settings, path, lookupClaude: false);
-        window.RevealBanner();
         var root = (FrameworkElement)window.Content;
         var now = DateTimeOffset.Now;
 
@@ -384,15 +385,15 @@ static class Tests
             new("alex@studio.example", "team"));
         cards[2].Render(new([new(43200, 100, now.AddDays(29).AddHours(20))], now, "free"), null,
             new("alex@example.com", "free"));
-        window.UpdateSnapshot();
+        window.UpdateStamp(now.LocalDateTime);
         Layout();
         Layout();
         Check(cards.All(card => Descendants(card).OfType<System.Windows.Controls.Button>()
             .Any(b => b.Opacity == 0 && !b.IsHitTestVisible)), "edit pencils hidden while idle");
         Check(cards[1].DisplayName == "alex@studio.example" && cards[1].DetectedTier == "team" &&
             !Descendants(cards[1]).OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text.Contains("Snapshot")) &&
-            Descendants(root).OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text == "Snapshot"),
-            "Claude identity on card, timestamp in footer");
+            Descendants(root).OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text == "Last refresh"),
+            "Claude identity on card, timestamp in toolbar");
         Check(Descendants(cards[1]).OfType<System.Windows.Controls.Button>()
             .All(b => b.Visibility != Visibility.Visible || b.ToolTip?.ToString()?.Contains("/usage") != true),
             "Claude launcher hidden after a reading");
@@ -413,7 +414,7 @@ static class Tests
             encoder.Save(stream);
         }
         SavePreview("preview");
-        var title = Descendants(root).OfType<System.Windows.Controls.TextBlock>().First(t => t.Text == "Token Monitor");
+        var title = Descendants(root).OfType<System.Windows.Controls.TextBlock>().First(t => t.Text == "Last refresh");
         var banner = Descendants(root).OfType<System.Windows.Controls.Border>().Last(b => Descendants(b).Contains(title));
         var fullHeight = banner.ActualHeight;
         bool NamesVisible() => cards.All(c => Descendants(c).OfType<System.Windows.Controls.TextBlock>()
@@ -430,29 +431,31 @@ static class Tests
                 $"square compact cards in {theme}");
         }
         Themes.Apply(WindowTheme.Light);
-        window.ToggleNinja();
+        window.CycleWindowMode();
         SavePreview("ninja");
-        window.ToggleNinja();
+        window.CycleWindowMode();
+        SavePreview("pinned");
+        window.CycleWindowMode();
         window.SetCompact(false, false);
         Themes.Apply(WindowTheme.Midnight);
         SavePreview("detailed-dark");
         Check(NamesVisible() && banner.ActualHeight == fullHeight, "detailed view restores names and banner");
         Themes.Apply(WindowTheme.Light);
-        foreach (var (count, width) in new[] { (0,158), (1,158), (2,280), (4,280), (5,402) })
+        foreach (var (count, width) in new[] { (0,266), (1,266), (2,280), (4,280), (5,402) })
         {
             settings = new Settings { Compact = true, Accounts = Enumerable.Range(1, count)
                 .Select(i => new Account(Source.Claude, $"ClaudeCode_{i}", $"test{i}")).ToList() };
             window = new MonitorWindow(settings, path, lookupClaude: false);
-            if (count != 2) window.RevealBanner();
+            settings.TwelveHour = count == 1;
             root = (FrameworkElement)window.Content;
             Layout();
             foreach (var card in Descendants(root).OfType<UsageCard>())
                 card.Render(new([new(300, 71, now.AddHours(2)), new(10080, 90, now.AddDays(2))], now, "team"), null,
                     new("example@studio.example", "team"));
-            window.UpdateSnapshot();
+            window.UpdateStamp(now.LocalDateTime);
             SavePreview($"tiles-{count}");
             Check(window.Width == width && Descendants(root).OfType<UsageCard>().All(c =>
-                c.ActualWidth is >= 113 and <= 115 && Math.Abs(c.ActualHeight - c.ActualWidth) < 1),
+                count == 1 ? c.ActualWidth > 200 && c.ActualHeight == 114 : c.ActualWidth is >= 113 and <= 115 && Math.Abs(c.ActualHeight - c.ActualWidth) < 1),
                 $"adaptive compact panel for {count} accounts");
         }
     }

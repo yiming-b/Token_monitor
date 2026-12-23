@@ -13,7 +13,6 @@ sealed class Tray : IDisposable
     readonly Forms.NotifyIcon icon;
     readonly System.Drawing.Icon image;
     readonly DispatcherTimer dismiss = new() { Interval = TimeSpan.FromMilliseconds(180) };
-    bool arranged;
     Rect anchor;
 
     public Tray(MonitorWindow panel, Action quit)
@@ -28,6 +27,7 @@ sealed class Tray : IDisposable
         image = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application;
         menu.Items.Add("Show Token Monitor", null, (_, _) => Show());
         menu.Items.Add("Refresh now", null, (_, _) => panel.RefreshNow());
+        menu.Items.Add("Reset location", null, (_, _) => ResetLocation());
         menu.Items.Add(new Forms.ToolStripSeparator());
         void Exit()
         {
@@ -50,19 +50,9 @@ sealed class Tray : IDisposable
             if (!panel.Topmost && !panel.IsActive && !HasDialog && !panel.MenuOpen)
                 panel.Hide();
         };
-        bool bannerWasVisible = panel.BannerVisible;
-        panel.SizeChanged += (_, e) =>
+        panel.SizeChanged += (_, _) =>
         {
-            if (arranged) Position();
-            else if (panel.IsVisible && bannerWasVisible != panel.BannerVisible && e.PreviousSize.Height > 0)
-                panel.Top = Math.Max(anchor.Top, panel.Top + e.PreviousSize.Height - e.NewSize.Height
-                    + (panel.BannerVisible ? panel.FooterHeight : -panel.FooterHeight));
-            bannerWasVisible = panel.BannerVisible;
-        };
-        panel.LocationChanged += (_, _) =>
-        {
-            if (panel.IsVisible && System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed)
-                arranged = false;
+            if (panel.IsVisible && !panel.HasCustomPosition) Position();
         };
     }
 
@@ -88,20 +78,23 @@ sealed class Tray : IDisposable
         var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(panel);
         anchor = new Rect(bounds.Left / dpi.DpiScaleX, bounds.Top / dpi.DpiScaleY,
                           bounds.Width / dpi.DpiScaleX, bounds.Height / dpi.DpiScaleY);
-        arranged = true;
-        panel.Left = anchor.Right - panel.Width;
-        panel.Top = anchor.Bottom - Math.Max(1, panel.ActualHeight);
+        if (!panel.HasCustomPosition) Position();
         panel.Show();
         panel.UpdateLayout();
-        Position();
+        if (!panel.HasCustomPosition) Position();
         panel.Activate();
     }
 
     void Position()
     {
         panel.Left = Math.Max(anchor.Left, anchor.Right - panel.Width);
-        // Reserve room for the hidden footer so hovering keeps the cards under the pointer.
-        panel.Top = Math.Max(anchor.Top, anchor.Bottom - panel.ActualHeight - (panel.FooterVisible ? 0 : panel.FooterHeight));
+        panel.Top = Math.Max(anchor.Top, anchor.Bottom - panel.ActualHeight);
+    }
+
+    internal void ResetLocation()
+    {
+        panel.ResetPosition();
+        Show();
     }
 
     public void Dispose()

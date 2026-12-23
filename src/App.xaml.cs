@@ -44,6 +44,7 @@ public partial class App : Application
         listener = ThreadPool.RegisterWaitForSingleObject(open, (_, _) =>
             Dispatcher.BeginInvoke(() => tray?.Show()), null, Timeout.Infinite, false);
         panel.StartTracking();
+        if (settings.CheckOnStartup) _ = panel.CheckUpdates(startup: true);
     }
 
     protected override void OnExit(ExitEventArgs e)

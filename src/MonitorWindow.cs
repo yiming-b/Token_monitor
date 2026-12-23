@@ -12,19 +12,14 @@ sealed partial class MonitorWindow : Window
 {
     readonly Settings settings;
     readonly Border header;
-    readonly StackPanel title, actions;
-    readonly TextBlock heading;
-    readonly DockPanel footer;
-    readonly Button schedule;
-    bool Tiny => settings.Compact && cards.Columns == 1;
+    readonly StackPanel actions;
+    readonly Button refreshMode, view, windowMode;
+    readonly TextBlock stamp = Text("", 12, Ink, true);
+    readonly TextBlock label = Text("Last refresh", 12, Muted);
+    DateTime? lastRefresh;
     bool Narrow => settings.Compact && cards.Columns < 3;
     public bool TrayMode { get; set; }
-    readonly TextBlock status = Text("Ready", 12, Muted);
-    readonly TextBlock rate = Text("", 13, Muted, true);
-    readonly TextBlock snapshotTime = Text("", 12, Ink, true);
-    readonly TextBlock snapshotLabel = Text("Snapshot", 12, Muted);
-    readonly StackPanel snapshot = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-    readonly Button pin, refresh, view, ninja;
+    internal bool HasCustomPosition => settings.CustomPosition && settings.Left != null && settings.Top != null;
     readonly DispatcherTimer ninjaTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     readonly CardPanel cards = new();
     readonly ScrollViewer scroll;
@@ -43,7 +38,7 @@ sealed partial class MonitorWindow : Window
         Usage? data;
         string? error;
         public void Draw() => Card.Render(data, error, reader.Identity);
-        public async Task Check(bool force)
+        public async Task<bool> Check(bool force)
         {
             try
             {
@@ -55,6 +50,7 @@ sealed partial class MonitorWindow : Window
             catch (System.Text.Json.JsonException) { error = "Invalid usage data. Check the source."; }
             catch (Exception) { error = "Could not read usage. Check the profile and connection."; }
             if (!lifetime.IsCancellationRequested) Draw();
+            return !lifetime.IsCancellationRequested && error == null && data != null;
         }
         public void Dispose()
         {
@@ -80,16 +76,8 @@ sealed partial class MonitorWindow : Window
         Background = System.Windows.Media.Brushes.Transparent;
         Topmost = settings.Pinned;
         var bounds = SystemParameters.WorkArea;
-        Left = settings.Left ?? bounds.Right - Width - 16;
-        Top = settings.Top ?? bounds.Top + 24;
-        if (Left < SystemParameters.VirtualScreenLeft - Width + 80 ||
-            Left > SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 80 ||
-            Top < SystemParameters.VirtualScreenTop ||
-            Top > SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 80)
-        {
-            Left = bounds.Right - Width - 16;
-            Top = bounds.Top + 24;
-        }
+        Left = HasCustomPosition ? settings.Left!.Value : bounds.Right - Width - 16;
+        Top = HasCustomPosition ? settings.Top!.Value : bounds.Top + 24;
         var root = new StackPanel();
         var panel = Box(root, Paper, 24, new Thickness());
         panel.Background = Themes.PanelGlass;
@@ -99,54 +87,34 @@ sealed partial class MonitorWindow : Window
         panel.Effect = new DropShadowEffect { ShadowDepth = 2, BlurRadius = 16, Opacity = .16 };
         Content = panel;
 
-        pin = Icon("\uE718", "Keep on top", () =>
+        menuButton = Icon("\uE712", "More", ShowMenu, Ink);
+        refreshMode = Icon("", "Toggle refresh", () =>
         {
-            settings.Pinned = Topmost = !Topmost;
-            if (Topmost) settings.Ninja = false;
-            SetPin();
-            UpdateNinja();
+            settings.ToggleRefresh();
+            UpdateRate();
             Save();
         }, Ink);
-        SetPin();
-        var logo = Logo();
-        logo.Margin = new Thickness(0);
-        menuButton = Button(logo, "Token Monitor menu", ShowMenu);
-        menuButton.Padding = new Thickness(0);
-        menuButton.Margin = new Thickness(0, 0, 6, 0);
+        refreshMode.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; Schedule(); };
         view = Icon("", "Switch view", () => SetCompact(!settings.Compact), Ink);
-        ninja = Button(new System.Windows.Shapes.Path
-        {
-            Fill = Color(Ink),
-            Data = System.Windows.Media.Geometry.Parse(
-                "F0 M0,8.5 A8.5,8.5 0 1 1 17,8.5 A8.5,8.5 0 1 1 0,8.5 Z " +
-                "M4.5,6 H12.5 A2.5,2.5 0 0 1 12.5,11 H4.5 A2.5,2.5 0 0 1 4.5,6 Z " +
-                "M4.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z M10.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z")
-        }, "Ninja mode", ToggleNinja);
-        ninja.Padding = new Thickness(0);
+        windowMode = Icon("", "Window mode", CycleWindowMode, Ink);
         ninjaTimer.Tick += (_, _) =>
         {
             ninjaTimer.Stop();
             if (!IsVisible || !settings.Ninja || Topmost || MenuOpen) return;
-            if (checking || !IsEnabled || OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
+            if (!IsEnabled || OwnedWindows.OfType<Window>().Any(w => w.IsVisible)
                 || Mouse.LeftButton == MouseButtonState.Pressed || Mouse.Captured != null)
                 ScheduleNinja();
             else Hide();
         };
         IsVisibleChanged += (_, _) => ScheduleNinja();
         IsEnabledChanged += (_, _) => ScheduleNinja();
-        UpdateNinja();
-        actions = Row(view, ninja, pin, Icon("\uE8BB", "Hide panel", Hide, Ink));
-        heading = Text(Title, 15, Ink, true);
-        title = Row(menuButton, heading);
+        UpdateWindowMode();
+        actions = Row(refreshMode, view, windowMode, Icon("\uE8BB", "Hide panel", Hide, Ink));
+        stamp.Margin = new Thickness(5, 0, 0, 0);
+        var title = Row(menuButton, label, stamp);
         header = Box(Pair(title, actions), "#00000000", 0, new Thickness());
-        header.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
-        };
+        SetupDragging();
         root.Children.Add(header);
-        refresh = Icon("\uE72C", "Refresh now (F5)", RefreshNow, Blue);
-        refresh.Background = Color("#24FFFFFF");
-        refresh.Margin = new Thickness(0, 0, 3, 0);
         scroll = new ScrollViewer
         {
             Content = cards,
@@ -156,14 +124,6 @@ sealed partial class MonitorWindow : Window
         };
         root.Children.Add(scroll);
         Drag = new CardDrag(scroll, cards, Reorder);
-        schedule = Button(Row(Glyph("\uE823", 14), rate), "Refresh settings", Schedule);
-        snapshotTime.Margin = new Thickness(6, 0, 0, 0);
-        snapshot.Children.Add(snapshotLabel);
-        snapshot.Children.Add(snapshotTime);
-        footer = Pair(Row(status, snapshot), Row(refresh, schedule));
-        footer.Height = 32;
-        footer.Margin = new Thickness(16, 1, 6, 10);
-        root.Children.Add(footer);
         SetupBanner();
         UpdateRate();
         Rebuild();
@@ -178,12 +138,6 @@ sealed partial class MonitorWindow : Window
                 else Hide();
             }
         };
-        SizeChanged += (_, _) =>
-        {
-            if (WindowState == WindowState.Normal && Left >= bounds.Left && Left < bounds.Right &&
-                Top >= bounds.Top && Top < bounds.Bottom && Top + ActualHeight > bounds.Bottom)
-                Top = Math.Max(bounds.Top, bounds.Bottom - ActualHeight);
-        };
         Loaded += (_, _) => StartTracking();
         timer.Tick += (_, _) =>
         {
@@ -191,14 +145,12 @@ sealed partial class MonitorWindow : Window
             else if (DateTime.Now.Second % 15 == 0)
             {
                 foreach (var entry in entries) entry.Draw();
-                UpdateSnapshot();
             }
         };
         Closed += (_, _) =>
         {
             closed = true;
             ninjaTimer.Stop();
-            hideBanner.Stop();
             if (MenuPopup != null) MenuPopup.IsOpen = false;
             Drag.Cancel();
             timer.Stop();
@@ -232,22 +184,13 @@ sealed partial class MonitorWindow : Window
         Drag.Cancel();
         settings.Compact = compact;
         cards.SetView(compact);
-        Width = compact ? 36 + 122 * cards.Columns : 404;
-        heading.Visibility = Narrow ? Visibility.Collapsed : Visibility.Visible;
-        rate.Visibility = Tiny ? Visibility.Collapsed : Visibility.Visible;
-        menuButton.Width = menuButton.Height = Tiny ? 25 : 30;
-        var logo = (Image)menuButton.Content;
-        logo.Width = logo.Height = Tiny ? 23 : 28;
+        Width = compact ? Math.Max(266, 36 + 122 * cards.Columns) : 404;
+        menuButton.Width = menuButton.Height = Narrow ? 23 : 29;
+        menuButton.Margin = new Thickness(0, 0, Narrow ? 2 : 6, 0);
+        label.FontSize = stamp.FontSize = Narrow ? 11 : 12;
         foreach (var action in actions.Children.OfType<Button>())
-            action.Width = action.Height = Tiny ? 23 : 30;
-        header.Padding = Tiny ? new Thickness(6, 6, 5, 0) : new Thickness(14, compact ? 6 : 9, 10, 0);
-        snapshotLabel.Visibility = Narrow ? Visibility.Collapsed : Visibility.Visible;
-        snapshotTime.Margin = new Thickness(Narrow ? 0 : 6, 0, 0, 0);
-        schedule.Padding = Tiny ? new Thickness(7) : new Thickness(10, 7, 10, 7);
-        footer.Margin = new Thickness(Tiny ? 12 : 16, 1, 6, compact ? 5 : 10);
-        status.TextTrimming = TextTrimming.CharacterEllipsis;
-        status.MaxWidth = Tiny ? 52 : Narrow ? 92 : 170;
-        UpdateSnapshot();
+            action.Width = action.Height = Narrow ? 24 : 30;
+        header.Padding = new Thickness(Narrow ? 9 : 12, compact ? 6 : 8, Narrow ? 9 : 12, compact ? 1 : 2);
         view.Content = Glyph(compact ? "\uE8FD" : "\uE80A", 15, Ink);
         var tip = compact ? "Detailed view" : "Compact view";
         view.ToolTip = tip;
@@ -256,27 +199,35 @@ sealed partial class MonitorWindow : Window
         if (save) Save();
     }
 
-    void SetPin()
+    internal void CycleWindowMode()
     {
-        pin.Background = Color(Topmost ? "#396D90AF" : "#00000000");
-        pin.ToolTip = Topmost ? "Unpin window" : "Keep on top";
-        AutomationProperties.SetName(pin, (string)pin.ToolTip);
-    }
-
-    internal void ToggleNinja()
-    {
-        settings.Ninja = !settings.Ninja;
-        if (settings.Ninja) settings.Pinned = Topmost = false;
-        SetPin();
-        UpdateNinja();
+        if (settings.Ninja) { settings.Ninja = false; settings.Pinned = true; }
+        else if (settings.Pinned) settings.Pinned = false;
+        else settings.Ninja = true;
+        UpdateWindowMode();
         Save();
     }
 
-    void UpdateNinja()
+    void UpdateWindowMode()
     {
-        ninja.Background = Color(settings.Ninja ? "#596D90AF" : "#00000000");
-        ninja.ToolTip = settings.Ninja ? "Turn off Ninja mode" : "Ninja mode · Hide after 3 seconds";
-        AutomationProperties.SetName(ninja, (string)ninja.ToolTip);
+        Topmost = settings.Pinned;
+        windowMode.Content = settings.Ninja ? new System.Windows.Shapes.Path
+        {
+            Fill = Color(Ink),
+            Data = System.Windows.Media.Geometry.Parse(
+                "F0 M0,8.5 A8.5,8.5 0 1 1 17,8.5 A8.5,8.5 0 1 1 0,8.5 Z " +
+                "M4.5,6 H12.5 A2.5,2.5 0 0 1 12.5,11 H4.5 A2.5,2.5 0 0 1 4.5,6 Z " +
+                "M4.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z M10.5,8.5 a1,1 0 1 1 2,0 a1,1 0 1 1 -2,0 Z")
+        } : Topmost
+            ? Glyph("\uE718", 16, Ink)
+            : new System.Windows.Shapes.Rectangle
+            {
+                Stroke = Color(Ink), StrokeThickness = 1.5, RadiusX = 2, RadiusY = 2, Width = 16, Height = 12
+            };
+        windowMode.ToolTip = settings.Ninja ? "Ninja · Click to pin" :
+            Topmost ? "Pinned · Click for normal mode" : "Normal · Click for Ninja mode (3 seconds)";
+        AutomationProperties.SetName(windowMode, "Window mode");
+        AutomationProperties.SetHelpText(windowMode, (string)windowMode.ToolTip);
         ScheduleNinja();
     }
 
@@ -287,13 +238,46 @@ sealed partial class MonitorWindow : Window
             ninjaTimer.Start();
     }
 
+    void SetupDragging()
+    {
+        Point origin = default, start = default;
+        bool moved = false;
+        header.MouseLeftButtonDown += (_, e) =>
+        {
+            origin = PointToScreen(e.GetPosition(this));
+            start = new Point(Left, Top);
+            moved = false;
+            header.CaptureMouse();
+        };
+        header.MouseMove += (_, e) =>
+        {
+            if (!header.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
+            var delta = PointToScreen(e.GetPosition(this)) - origin;
+            if (!moved && delta.Length < SystemParameters.MinimumHorizontalDragDistance) return;
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+            moved = true;
+            MovePanel(start.X + delta.X / dpi.DpiScaleX, start.Y + delta.Y / dpi.DpiScaleY);
+        };
+        header.MouseLeftButtonUp += (_, _) => { if (header.IsMouseCaptured) header.ReleaseMouseCapture(); };
+        header.LostMouseCapture += (_, _) => { if (moved) { moved = false; Save(); } };
+    }
+
+    internal void MovePanel(double x, double y)
+    {
+        settings.CustomPosition = true;
+        settings.Left = Left = x;
+        settings.Top = Top = y;
+    }
+
+    internal void ResetPosition()
+    {
+        settings.CustomPosition = false;
+        settings.Left = settings.Top = null;
+        Save();
+    }
+
     void Save()
     {
-        if (!TrayMode)
-        {
-            settings.Left = RestoreBounds.IsEmpty ? Left : RestoreBounds.Left;
-            settings.Top = RestoreBounds.IsEmpty ? Top : RestoreBounds.Top;
-        }
         try { settings.Save(settingsPath); }
         catch when (settingsPath == Settings.FileName)
         {
@@ -317,21 +301,14 @@ sealed partial class MonitorWindow : Window
         if (entries.Count == 0)
             cards.Children.Add(Button("Add account", "Add your first account", () => Edit(null)));
         SetCompact(settings.Compact, false);
-        UpdateSnapshot();
+        UpdateStamp();
     }
 
-    internal void UpdateSnapshot()
+    internal void UpdateStamp(DateTime? completed = null)
     {
-        var readings = entries.Select(e => e.Card).Where(c => c.SnapshotTime.HasValue)
-            .OrderBy(c => c.SnapshotTime).ToList();
-        snapshot.Visibility = readings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        status.Visibility = readings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (readings.Count == 0) return;
-        var oldest = readings[0].SnapshotTime!.Value.ToLocalTime();
-        snapshotLabel.Text = readings.Count > 1 ? "Oldest snapshot" : "Snapshot";
-        snapshotTime.Text = oldest.ToString(Tiny ? "HH:mm" : oldest.Date == DateTime.Today ? "HH:mm:ss" : "MMM d HH:mm");
-        snapshot.ToolTip = "Claude Code snapshots\n" + string.Join("\n", readings.Select(c =>
-            $"{c.DisplayName} · {c.SnapshotTime!.Value.ToLocalTime():MMM d, yyyy HH:mm:ss}"));
+        lastRefresh = completed ?? lastRefresh;
+        stamp.Text = settings.Time(lastRefresh);
+        stamp.ToolTip = "Last successful refresh · F5 to refresh now";
     }
 
     void Reorder(int from, int to)
@@ -367,21 +344,17 @@ sealed partial class MonitorWindow : Window
         var dialog = new Editor(this, "Settings");
         if (!dialog.Configure(settings)) return;
         Themes.Apply(settings.Theme, settings.MeterColors, settings.Transparency);
-        if (IsMouseOver) RevealBanner(); else HideControls();
+        UpdateStamp();
         UpdateRate();
         Save();
     }
 
     void UpdateRate()
     {
-        rate.Text = settings.Seconds switch
-        {
-            null => "  Manual",
-            3600 => "  Auto · 1h",
-            int s when s % 60 == 0 => $"  Auto · {s / 60}m",
-            int s => $"  Auto · {s}s"
-        };
-        schedule.ToolTip = "Refresh settings · " + rate.Text.Trim();
+        var auto = settings.Seconds != null;
+        refreshMode.Content = Glyph(auto ? "\uE823" : "\uE72C", 15, Ink);
+        refreshMode.ToolTip = (auto ? "Auto · Switch to manual" : "Manual · Switch to auto") + ". Right-click for Settings.";
+        AutomationProperties.SetHelpText(refreshMode, (string)refreshMode.ToolTip);
         next = DateTimeOffset.UtcNow.AddSeconds(settings.Seconds ?? 0);
     }
 
@@ -389,16 +362,11 @@ sealed partial class MonitorWindow : Window
     {
         if (busy) { pending = true; return; }
         busy = true;
-        refresh.IsEnabled = false;
-        status.Text = Tiny ? "…" : "Checking…";
         var started = DateTimeOffset.UtcNow;
-        await Task.WhenAll(entries.Select(e => e.Check(force)).ToArray());
+        var results = await Task.WhenAll(entries.Select(e => e.Check(force)).ToArray());
         if (closed) return;
         busy = false;
-        UpdateSnapshot();
-        refresh.IsEnabled = true;
-        status.Text = entries.Count == 0 ? "" : DateTime.Now.ToString("HH:mm:ss");
-        refresh.ToolTip = $"Refresh now (F5) · Checked {DateTime.Now:HH:mm:ss}";
+        if (results.Any(ok => ok)) UpdateStamp(DateTime.Now);
         next = started.AddSeconds(settings.Seconds ?? 0);
         if (pending) { pending = false; await Refresh(true); }
     }

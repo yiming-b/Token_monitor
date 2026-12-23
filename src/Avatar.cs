@@ -103,7 +103,7 @@ sealed class PhotoCrop : Window
         Title = "Crop photo";
         Background = Color(Paper);
         Owner = owner;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         SizeToContent = SizeToContent.WidthAndHeight;
         ShowInTaskbar = false;
         ResizeMode = ResizeMode.NoResize;

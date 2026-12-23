@@ -20,7 +20,7 @@ sealed partial class Editor : Window
         Background = Color(Paper);
         Foreground = Color(Ink);
         Width = 444;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Height;
         ShowInTaskbar = false;
@@ -199,18 +199,14 @@ sealed partial class Editor : Window
         amount.TextAlignment = TextAlignment.Right;
         transparency.ValueChanged += (_, _) => amount.Text = $"{transparency.Value:0}%";
         Option("Transparency", transparency, amount);
-        var always = new CheckBox
-        {
-            Content = "Always show the banner and refresh controls",
-            Foreground = Color(Ink), IsChecked = settings.AlwaysShowControls, Margin = new Thickness(0, 16, 0, 4)
-        };
-        body.Children.Add(always);
+        var clock = new ComboBox { ItemsSource = new[] { "24-hour", "12-hour" }, SelectedIndex = settings.TwelveHour ? 1 : 0 };
+        Option("Clock", clock);
         var reset = Button("Reset appearance", "Reset appearance", () =>
         {
             theme.SelectedItem = WindowTheme.Light;
             colors.SelectedIndex = 0;
             transparency.Value = 15;
-            always.IsChecked = false;
+            clock.SelectedIndex = 0;
         });
         reset.HorizontalAlignment = HorizontalAlignment.Left;
         reset.Padding = new Thickness(0, 7, 0, 7);
@@ -227,7 +223,7 @@ sealed partial class Editor : Window
         manual.Foreground = auto.Foreground = Color(Ink);
         body.Children.Add(manual);
         body.Children.Add(auto);
-        var value = new TextBox { Text = (interval ?? 60).ToString(), Width = 100, Padding = new Thickness(6), MaxLength = 8 };
+        var value = new TextBox { Text = (interval ?? settings.AutoSeconds).ToString(), Width = 100, Padding = new Thickness(6), MaxLength = 8 };
         var unit = new ComboBox
         {
             ItemsSource = new[] { "seconds", "minutes" },
@@ -238,24 +234,25 @@ sealed partial class Editor : Window
         };
         var row = Row(value, unit);
         row.Margin = new Thickness(17, 10, 0, 8);
-        row.IsEnabled = interval != null;
-        manual.Checked += (_, _) => row.IsEnabled = false;
-        auto.Checked += (_, _) => row.IsEnabled = true;
         body.Children.Add(row);
         body.Children.Add(Text("Choose an interval from 1 second to 1 hour.", 13, Muted));
+        var startup = new CheckBox
+        {
+            Content = "Check for updates on startup", Foreground = Color(Ink),
+            IsChecked = settings.CheckOnStartup, Margin = new Thickness(0, 18, 0, 0)
+        };
+        body.Children.Add(startup);
         save.Click += (_, _) =>
         {
-            int? seconds = null;
-            if (auto.IsChecked == true)
-            {
-                seconds = Settings.Interval(value.Text, unit.SelectedIndex == 1);
-                if (seconds == null) { Warn("Enter 1–3600 whole seconds or 1–60 whole minutes."); return; }
-            }
-            settings.Seconds = seconds;
+            var seconds = Settings.Interval(value.Text, unit.SelectedIndex == 1);
+            if (seconds == null) { Warn("Enter 1–3600 whole seconds or 1–60 whole minutes."); return; }
+            settings.AutoSeconds = seconds.Value;
+            settings.Seconds = auto.IsChecked == true ? seconds : null;
             settings.Theme = (WindowTheme)theme.SelectedItem;
             settings.MeterColors = (MeterColors)colors.SelectedIndex;
             settings.Transparency = (int)transparency.Value;
-            settings.AlwaysShowControls = always.IsChecked == true;
+            settings.CheckOnStartup = startup.IsChecked == true;
+            settings.TwelveHour = clock.SelectedIndex == 1;
             DialogResult = true;
         };
         Finish();

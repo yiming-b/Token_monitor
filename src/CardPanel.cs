@@ -15,7 +15,7 @@ sealed class CardPanel : Panel
     public void SetView(bool compact)
     {
         Compact = compact;
-        Margin = compact ? new Thickness(8, 8, 8, 4) : new Thickness(13, 12, 13, 0);
+        Margin = compact ? new Thickness(8, 0, 8, 8) : new Thickness(13, 3, 13, 12);
         foreach (var card in Children.OfType<UsageCard>()) card.SetCompact(compact);
         InvalidateMeasure();
     }
@@ -25,8 +25,8 @@ sealed class CardPanel : Panel
         double width = double.IsFinite(available.Width) ? available.Width : 360;
         if (Tiled)
         {
-            var side = Math.Floor(width / Columns);
-            foreach (UIElement child in InternalChildren) child.Measure(new Size(side, side));
+            var side = Math.Min(122, Math.Floor(width / Columns));
+            foreach (UIElement child in InternalChildren) child.Measure(new Size(Columns == 1 ? width : side, side));
             return new Size(width, side * Math.Ceiling(InternalChildren.Count / (double)Columns));
         }
         double height = 0;
@@ -42,6 +42,11 @@ sealed class CardPanel : Panel
     {
         if (Tiled)
         {
+            if (Columns == 1)
+            {
+                InternalChildren[0].Arrange(new Rect(0, 0, size.Width, Math.Min(122, size.Width)));
+                return size;
+            }
             var side = Math.Floor(size.Width / Columns);
             var left = (size.Width - side * Math.Min(Columns, InternalChildren.Count)) / 2;
             for (int i = 0; i < InternalChildren.Count; i++)
