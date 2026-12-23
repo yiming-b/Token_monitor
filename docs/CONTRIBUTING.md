@@ -17,6 +17,12 @@ git switch -c my-widget-change
 
 For a fork, substitute your fork’s URL in the clone command. The [build instructions](REFERENCE.md#build-and-test) list the SDKs. Quit the installed copy before trying another build interactively. Both builds use the same local preferences by default. You can use the simulated tests below without opening a personal profile.
 
+## Customize the ninja
+
+Both apps use the sprite sheets in `src/Assets/ninja-*.png`. Each outfit has a base color, a highlight and a shadow. The scarf is a separate layer, so a new outfit works with every scarf. Edit the palettes or poses in [NinjaSprites.py](../tools/NinjaSprites.py) and run `python tools/NinjaSprites.py` from the repository root with Pillow installed. Normal builds use the checked-in sheets.
+
+For a new color, add the matching name to [Ninja.cs](../src/Ninja.cs) and [Ninja.swift](../macos/Ninja.swift). Keep existing names so saved color choices still load. Check the preview in Settings, then test opening, hiding and quickly reopening the panel with animation on and off.
+
 ## Copy this prompt to start
 
 ```text

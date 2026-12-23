@@ -3,7 +3,7 @@
 See how much **Codex** and **Claude Code** usage you have left across multiple accounts in one panel. Open it from the Windows system tray or Mac menu bar. Pin it while you work or use **Ninja mode** for a three-second glance.
 
 <p align="center">
-  <a href="docs/demo.mp4?raw=true"><img src="docs/demo.webp" width="800" alt="Compare Detailed and Compact views, then see how Normal, Ninja and Pinned modes work. In the demo, a cartoon ninja and the panel disappear in a puff of smoke after three seconds."></a><br>
+  <a href="docs/demo.mp4?raw=true"><img src="docs/demo.webp" width="800" alt="Compare Detailed and Compact views, then see how Pinned, Normal and Ninja modes work. In the demo, a cartoon ninja and the panel disappear in a puff of smoke after three seconds."></a><br>
   <a href="docs/demo.mp4?raw=true"><strong>Watch the 20-second demo with sound</strong> (MP4)</a>
 </p>
 
@@ -54,10 +54,14 @@ Each percentage is the **allowance remaining** for the period shown. For example
 
 In normal mode, click the **window outline** at the far right of the toolbar. When it changes to a **mask**, Ninja mode is on. Click the gold coin in the tray or menu bar for a fresh three-second look at all your accounts.
 
-| Normal · outlined window | Ninja · mask | Pinned · pin |
+| Pinned · pin | Normal · outlined window | Ninja · mask |
 | :---: | :---: | :---: |
-| <img src="docs/compact-Light.png" width="260" alt="Normal mode with a window outline"> | <img src="docs/ninja.png" width="260" alt="Ninja mode with a mask"> | <img src="docs/pinned.png" width="260" alt="Pinned mode with a pin"> |
-| Click away to hide the panel. | The panel hides after **three seconds**. Click the tray or menu bar icon for another look. | The panel stays on top. Click the pin to return to normal. |
+| <img src="docs/pinned.png" width="260" alt="Pinned mode with a pin"> | <img src="docs/compact-Light.png" width="260" alt="Normal mode with a window outline"> | <img src="docs/ninja.png" width="260" alt="Ninja mode with a mask"> |
+| The panel stays on top. | Click away to hide the panel. | The panel hides after **three seconds**. |
+
+**Customize your ninja** in **••• → Settings → Animate Ninja mode**. Pick an **Outfit** and a **Scarf** to preview the combination, then click **Save**. The ninja jumps into view and disappears in a puff of smoke. Clear the checkbox to keep the three-second check without the animation. The app also respects reduced motion on your computer.
+
+<p align="center"><img src="docs/ninja-colors.png" width="600" alt="Five example outfit and scarf combinations, from navy with gold to slate with lilac"></p>
 
 **Refresh on click** — Clicking the tray or menu bar icon requests fresh usage in Ninja mode or when automatic refresh is on. This applies when showing or hiding the panel. For manual checks only, select normal or pinned mode and turn off automatic refresh.
 
@@ -79,7 +83,7 @@ The toolbar reads from left to right.
 | **Circular arrow** | Refresh all accounts immediately. This button appears to the left of the gearshift in manual mode. The mode switch stays in place when the arrow disappears. |
 | **Gearshift / clock** | The gearshift means **manual** and the clock means **automatic**. Click to switch modes. Right-click (or Control-click on Mac) to choose an interval from **1 second to 1 hour**. |
 | **Grid / list** | Switch between detailed and compact views. Hover over a compact tile for details. |
-| **Window / mask / pin** | Cycle through [normal, Ninja, and pinned modes](#ninja-mode). |
+| **Pin / window / mask** | Cycle through [pinned, normal, and Ninja modes](#ninja-mode). |
 
 **Hide the panel** by clicking the tray or menu bar icon again, even when pinned. Automatic refresh continues while the panel is hidden.
 
@@ -96,7 +100,7 @@ The toolbar reads from left to right.
 
 | More menu | Appearance and refresh |
 | :---: | :---: |
-| <img src="docs/icon-menu.png" width="210" alt="More menu with Settings"> | <img src="docs/settings.png" width="360" alt="Theme, meter colors, transparency, and refresh settings"> |
+| <img src="docs/icon-menu.png" width="210" alt="More menu with Settings"> | <img src="docs/settings.png" width="360" alt="Theme, meter colors, transparency, ninja outfit and scarf preview, and refresh settings"> |
 
 </details>
 
