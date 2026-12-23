@@ -89,34 +89,46 @@ struct MacRelease {
         }
     }
 
-    @MainActor static func present() async {
+    @MainActor static func present(startup: Bool = false) async {
         let alert = NSAlert()
         var installing = false
         do {
             let release = try await check()
             if release.number.compare(version, options: .numeric) == .orderedDescending {
+                if startup {
+                    guard NSApp.modalWindow == nil else { return }
+                    NSApp.activate(ignoringOtherApps: true)
+                }
                 alert.messageText = "Token Monitor \(release.number) is available"
                 alert.informativeText = "Download and verify the unsigned package from GitHub? Token Monitor will quit, open Installer, and reopen when Installer closes."
                 alert.addButton(withTitle: "Download and install")
                 alert.addButton(withTitle: "Cancel")
-                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                guard presentCentered(alert) == .alertFirstButtonReturn else { return }
                 installing = true
                 let file = try await release.download()
                 try handOff(file)
                 NSApp.terminate(nil)
             } else {
+                if startup { return }
                 alert.messageText = "You’re up to date"
                 alert.informativeText = "Token Monitor \(version) for macOS"
-                alert.runModal()
+                presentCentered(alert)
             }
         } catch {
+            if startup && !installing { return }
             let failure = NSAlert()
             failure.messageText = installing ? "Couldn’t prepare the verified installer" : "Couldn’t check for updates"
             failure.informativeText = "Try again later or check the releases on GitHub."
             failure.addButton(withTitle: "Open GitHub")
             failure.addButton(withTitle: "Cancel")
-            if failure.runModal() == .alertFirstButtonReturn { open(page) }
+            if presentCentered(failure) == .alertFirstButtonReturn { open(page) }
         }
+    }
+
+    @MainActor @discardableResult static func presentCentered(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        alert.layout()
+        centerDialog(alert.window)
+        return alert.runModal()
     }
 
     @MainActor static func open(_ url: URL) {
@@ -124,7 +136,7 @@ struct MacRelease {
         let alert = NSAlert()
         alert.messageText = "Couldn’t open your browser"
         alert.informativeText = page.absoluteString
-        alert.runModal()
+        presentCentered(alert)
     }
 }
 

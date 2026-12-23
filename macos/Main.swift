@@ -29,18 +29,26 @@ struct Launcher {
     let model = Monitor(preview: true)
     precondition(!Source.addable.contains(.gemini) && Source.gemini.isFile)
     let oldPrefs = try JSONDecoder().decode(Preferences.self, from: Data(#"{"accounts":[],"theme":"Light","compact":false,"pinned":false,"seconds":60}"#.utf8))
-    precondition(oldPrefs.backgroundOpacity == 0.85 && oldPrefs.alwaysShowControls == nil)
+    precondition(oldPrefs.backgroundOpacity == 0.85 && oldPrefs.checkOnStartup != false && oldPrefs.twelveHour != true)
     precondition(oldPrefs.ninja == nil)
     var ninjaPrefs = oldPrefs
-    ninjaPrefs.toggleNinja()
+    ninjaPrefs.seconds = 73
+    ninjaPrefs.toggleRefresh()
+    precondition(ninjaPrefs.seconds == 0 && ninjaPrefs.interval == 73)
+    ninjaPrefs.toggleRefresh()
+    precondition(ninjaPrefs.seconds == 73)
+    ninjaPrefs.checkOnStartup = false
+    ninjaPrefs.twelveHour = true
+    ninjaPrefs.cycleWindowMode()
     let saved = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(ninjaPrefs))
-    precondition(saved.ninja == true && !saved.pinned)
+    precondition(saved.ninja == true && !saved.pinned && saved.checkOnStartup == false)
+    precondition(saved.time(Date()).count == 8 && oldPrefs.time(Date()).count == 5)
+    ninjaPrefs.cycleWindowMode()
+    ninjaPrefs.cycleWindowMode()
+    precondition(!ninjaPrefs.pinned && ninjaPrefs.ninja == false)
     _ = try render(WidgetSettings(model: model), "settings")
     _ = try render(FeedbackPanel(model: model), "feedback")
-    model.prefs.alwaysShowControls = true
-    precondition(model.controlsVisible)
-    model.prefs.alwaysShowControls = false
-    model.bannerVisible = true
+    model.lastRefresh = Date()
     precondition(model.prefs.accounts.isEmpty)
     _ = try render(Dashboard(model: model), "empty")
     let accounts = [Account(), Account(source: .claude), Account()]
@@ -81,7 +89,8 @@ struct Launcher {
     model.prefs.compact = true
     model.prefs.accounts = [accounts[1]]
     _ = try render(Dashboard(model: model), "tiny")
-    model.bannerVisible = false
+    model.prefs.twelveHour = true
+    model.prefs.seconds = 0
     _ = try render(Dashboard(model: model), "idle")
     model.prefs.accounts = accounts
     precondition(model.reorder(accounts[0].id.uuidString, over: accounts[2].id))

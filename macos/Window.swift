@@ -14,13 +14,17 @@ private struct Backdrop: NSViewRepresentable {
 private struct DragSurface: NSViewRepresentable {
     final class Surface: NSView {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        private var offset = NSPoint.zero
         override func mouseDown(with event: NSEvent) {
             guard let window else { return }
-            let old = window.frame.origin
-            window.performDrag(with: event)
-            if window.frame.origin != old {
-                NotificationCenter.default.post(name: .monitorDragged, object: window)
-            }
+            offset = NSPoint(x: NSEvent.mouseLocation.x - window.frame.minX,
+                             y: NSEvent.mouseLocation.y - window.frame.maxY)
+        }
+        override func mouseDragged(with event: NSEvent) {
+            guard let window else { return }
+            window.setFrameTopLeftPoint(NSPoint(x: NSEvent.mouseLocation.x - offset.x,
+                                               y: NSEvent.mouseLocation.y - offset.y))
+            NotificationCenter.default.post(name: .monitorDragged, object: window)
         }
     }
     func makeNSView(context: Context) -> Surface { Surface() }
@@ -29,6 +33,40 @@ private struct DragSurface: NSViewRepresentable {
 
 extension Notification.Name {
     static let monitorDragged = Notification.Name("TokenMonitorDragged")
+}
+
+private struct RefreshSwitch: NSViewRepresentable {
+    @ObservedObject var model: Monitor
+    final class Switch: NSButton {
+        var settings: (() -> Void)?
+        var toggle: (() -> Void)?
+        @objc func clicked() { toggle?() }
+        override func rightMouseDown(with event: NSEvent) { if isEnabled { settings?() } }
+        override func mouseDown(with event: NSEvent) {
+            if event.modifierFlags.contains(.control) { rightMouseDown(with: event) }
+            else { super.mouseDown(with: event) }
+        }
+    }
+    func makeNSView(context: Context) -> Switch {
+        let button = Switch(frame: .zero)
+        button.title = ""
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.target = button
+        button.action = #selector(Switch.clicked)
+        button.toggle = { [weak model] in model?.prefs.toggleRefresh() }
+        button.settings = { [weak model] in model?.utility = .settings }
+        return button
+    }
+    func updateNSView(_ button: Switch, context: Context) {
+        let auto = model.prefs.seconds > 0
+        let tip = auto ? "Auto · Switch to manual" : "Manual · Switch to auto"
+        button.toolTip = tip + ". Right-click for Settings."
+        button.setAccessibilityLabel(tip)
+        button.image = NSImage(systemSymbolName: auto ? "clock" : "arrow.clockwise", accessibilityDescription: tip)
+        button.contentTintColor = NSColor(model.prefs.theme[0])
+        button.isEnabled = context.environment.isEnabled
+    }
 }
 
 private struct NinjaMask: View {
@@ -46,13 +84,6 @@ private struct NinjaMask: View {
 }
 
 struct Dashboard: View {
-    // AppKit's borderless menu uses the native image size when it builds
-    // its button, independently of the SwiftUI label's frame.
-    private static let menuIcon: NSImage = {
-        let icon = NSApp.applicationIconImage.copy() as! NSImage
-        icon.size = NSSize(width: 24, height: 24)
-        return icon
-    }()
     @ObservedObject var model: Monitor
     var compact: Bool { model.prefs.compact }
     var theme: Theme { model.prefs.theme }
@@ -68,75 +99,58 @@ struct Dashboard: View {
         let n = (count + columns - 1) / columns
         return min(520, CGFloat(max(n, 1)) * (compact ? 122 : 166) + 16)
     }
-    @State private var checking = false
-
+    var modeHint: String {
+        if model.prefs.ninja == true { return "Ninja · Click to pin" }
+        if model.prefs.pinned { return "Pinned · Click for normal mode" }
+        return "Normal · Click for Ninja mode (3 seconds)"
+    }
     var banner: some View {
-        HStack(spacing: tiny ? 1 : 10) {
+        HStack(spacing: narrow ? 1 : 7) {
             Menu {
                 Button("Add account") { model.editing = Account() }
+                Button("Refresh now") { model.refresh(force: true) }
                 Button("Settings") { model.utility = .settings }
                 Divider()
-                Button(checking ? "Checking for updates" : "Check for updates") {
-                    checking = true
-                    Task { await MacRelease.present(); checking = false }
-                }.disabled(checking)
+                Button(model.checkingUpdates ? "Checking for updates" : "Check for updates") {
+                    model.checkUpdates()
+                }.disabled(model.checkingUpdates)
                 Button("Send feedback") { model.utility = .feedback }
                 Divider()
                 Button("Quit Token Monitor") { NSApp.terminate(nil) }
             } label: {
-                Image(nsImage: Self.menuIcon).frame(width: 26, height: 26)
+                Image(systemName: "ellipsis").frame(width: 22, height: 24)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Token Monitor menu").accessibilityLabel("Token Monitor menu")
-            HStack(spacing: 0) {
-                if !narrow {
-                    Text("Token Monitor").font(.system(size: 14, weight: .semibold))
-                }
+            .help("More").accessibilityLabel("More")
+            HStack(spacing: 4) {
+                Text("Last refresh").foregroundColor(theme.secondaryText)
+                Text(model.prefs.time(model.lastRefresh)).monospacedDigit().fontWeight(.semibold)
                 Spacer(minLength: 0)
             }
-            .frame(minWidth: tiny ? 6 : 12, maxWidth: .infinity, maxHeight: .infinity)
+            .font(.system(size: narrow ? 11 : 12)).lineLimit(1).minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(DragSurface()).help("Drag to move Token Monitor")
+            RefreshSwitch(model: model).frame(width: 22, height: 24)
             Button { model.prefs.compact.toggle() } label: {
                 Image(systemName: compact ? "list.bullet" : "square.grid.2x2").frame(width: 22, height: 24)
             }.help(compact ? "Detailed view" : "Compact view")
-            Button { model.prefs.toggleNinja() } label: {
-                NinjaMask(theme: theme).frame(width: 22, height: 24)
-                    .background(theme[4].opacity(model.prefs.ninja == true ? 0.35 : 0), in: RoundedRectangle(cornerRadius: 6))
-            }.help(model.prefs.ninja == true ? "Turn off Ninja mode" : "Ninja mode · Hide after 3 seconds")
-                .accessibilityLabel("Ninja mode, hide after 3 seconds")
-                .accessibilityValue(model.prefs.ninja == true ? "On" : "Off")
-            Button { model.prefs.togglePin() } label: {
-                Image(systemName: model.prefs.pinned ? "pin.fill" : "pin").frame(width: 22, height: 24)
-            }.help(model.prefs.pinned ? "Unpin" : "Keep on top")
+            Button { model.prefs.cycleWindowMode() } label: {
+                Group {
+                    if model.prefs.ninja == true { NinjaMask(theme: theme) }
+                    else { Image(systemName: model.prefs.pinned ? "pin.fill" : "rectangle") }
+                }.frame(width: 22, height: 24)
+            }.help(modeHint).accessibilityLabel(modeHint)
             Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark").frame(width: 22, height: 24) }
                 .help("Hide panel")
         }
-        .buttonStyle(.plain).foregroundColor(theme[0]).font(.system(size: tiny ? 12 : 14, weight: .medium))
-        .padding(.horizontal, tiny ? 6 : 12)
-        .frame(height: compact ? 34 : 48)
-    }
-    var footer: some View {
-        let seconds = model.prefs.seconds
-        let stamp = model.prefs.accounts.filter { $0.source == .claude }.compactMap { model.readings[$0.id]?.date }.min()
-        return HStack(spacing: tiny ? 8 : 14) {
-            if let stamp {
-                Text((narrow ? "" : "Snapshot  ") + stamp.formatted(date: .omitted, time: tiny ? .shortened : .standard))
-                    .font(.caption).foregroundStyle(.secondary).help("Oldest Claude snapshot · " + stamp.formatted())
-            }
-            Spacer()
-            Button { model.refresh(force: true) } label: { Image(systemName: "arrow.clockwise") }
-                .help("Refresh now").keyboardShortcut("r").disabled(model.busy.count == model.prefs.accounts.count)
-            Button { model.utility = .settings } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "clock")
-                    if !tiny { Text(seconds == 0 ? "Manual" : "Auto · " + (seconds % 60 == 0 ? "\(seconds/60)m" : "\(seconds)s")) }
-                }
-            }.help("Settings")
-        }.buttonStyle(.plain).padding(.horizontal, tiny ? 12 : 16).frame(height: compact ? 32 : 42)
+        .buttonStyle(.plain).foregroundColor(theme[0]).font(.system(size: narrow ? 12 : 14, weight: .medium))
+        .padding(.horizontal, narrow ? 9 : 14)
+        .padding(.top, 4)
+        .frame(height: compact ? 32 : 38)
     }
     var body: some View {
         VStack(spacing: 0) {
-            if model.controlsVisible { banner }
+            banner
             if model.prefs.accounts.isEmpty {
                 VStack(spacing: 10) {
                     if !tiny { Text("Add your first account to see your usage.").font(.callout).foregroundStyle(.secondary) }
@@ -144,15 +158,15 @@ struct Dashboard: View {
                 }.frame(height: 96)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(compact ? 114 : 358), spacing: 8), count: columns), spacing: 8) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(compact ? (tiny ? 222 : 114) : 358), spacing: 8), count: columns), spacing: 8) {
                         ForEach(model.prefs.accounts) { account in Tile(model: model, account: account) }
                     }.padding(.vertical, 12).frame(maxWidth: .infinity)
                 }.frame(height: height)
             }
             if let warning = model.warning { Text(warning).font(.caption).foregroundColor(.orange).padding(.horizontal) }
-            if model.controlsVisible { footer }
         }
-        .frame(width: compact ? CGFloat(columns * 122 + 22) : 388).fixedSize(horizontal: true, vertical: true)
+        .frame(width: compact ? max(252, CGFloat(columns * 122 + 22)) : 388).fixedSize(horizontal: true, vertical: true)
+        .disabled(model.editing != nil || model.utility != nil)
         .background {
             ZStack {
                 Backdrop()

@@ -24,19 +24,31 @@ struct Preferences: Codable {
     var compact = false
     var pinned = false
     var ninja: Bool?
-    mutating func toggleNinja() {
-        ninja = ninja != true
-        if ninja == true { pinned = false }
+    // Keep the existing flags so saved Ninja and pin choices survive upgrades.
+    mutating func cycleWindowMode() {
+        if ninja == true { ninja = false; pinned = true }
+        else if pinned { pinned = false; ninja = false }
+        else { ninja = true }
     }
-    mutating func togglePin() {
-        pinned.toggle()
-        if pinned { ninja = false }
+    var checkOnStartup: Bool?
+    var twelveHour: Bool?
+    var autoSeconds: Int?
+    var interval: Int { seconds > 0 ? seconds : autoSeconds ?? 60 }
+    mutating func toggleRefresh() {
+        if seconds > 0 { autoSeconds = seconds; seconds = 0 }
+        else { seconds = interval }
+    }
+    func time(_ date: Date?) -> String {
+        guard let date else { return "—" }
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = twelveHour == true ? "hh:mm a" : "HH:mm"
+        return clock.string(from: date)
     }
     var seconds = 60 // zero for manual
     // Optional for preferences written before 0.11.
     var meterColors: MeterColors?
     var transparency: Int?
-    var alwaysShowControls: Bool?
     var backgroundOpacity: Double { 1 - Double(min(60, max(0, transparency ?? 15))) / 100 }
 }
 
@@ -46,9 +58,17 @@ struct Preferences: Codable {
     @Published var now = Date()
     @Published var editing: Account?
     @Published var utility: UtilityPanel?
-    var controlsVisible: Bool { bannerVisible || prefs.alwaysShowControls == true }
+    @Published var lastRefresh: Date?
+    @Published var checkingUpdates = false
+    func checkUpdates(startup: Bool = false) {
+        guard !checkingUpdates, !startup || prefs.checkOnStartup != false else { return }
+        checkingUpdates = true
+        Task {
+            await MacRelease.present(startup: startup)
+            checkingUpdates = false
+        }
+    }
     @Published var warning: String?
-    @Published var bannerVisible = false
     @Published var listHeight: CGFloat = 0
     @Published var maxListHeight: CGFloat = 600
     @Published var busy = Set<UUID>()
@@ -105,7 +125,9 @@ struct Preferences: Codable {
                     guard let self, self.providers[id] === provider else { return }
                     self.busy.remove(id)
                     switch result {
-                    case .success(let data): self.readings[id] = data
+                    case .success(let data):
+                        self.readings[id] = data
+                        self.lastRefresh = Date()
                     case .failure(let error):
                         var old = self.readings[id] ?? Reading()
                         old.error = error.localizedDescription
@@ -238,7 +260,7 @@ struct Tile: View {
             }
         }
         .padding(compact ? 10 : 14)
-        .frame(width: compact ? 114 : 358, height: compact ? 114 : nil)
+        .frame(width: compact ? (model.prefs.accounts.count == 1 ? 222 : 114) : 358, height: compact ? 114 : nil)
         .frame(minHeight: compact ? 114 : 158)
         .foregroundStyle(theme[0])
         .background {

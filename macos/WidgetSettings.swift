@@ -23,7 +23,8 @@ struct WidgetSettings: View {
     @State private var theme: Theme
     @State private var colors: MeterColors
     @State private var transparency: Double
-    @State private var always: Bool
+    @State private var twelveHour: Bool
+    @State private var updates: Bool
     @State private var manual: Bool
     @State private var interval: String
 
@@ -33,9 +34,10 @@ struct WidgetSettings: View {
         _theme = State(initialValue: prefs.theme)
         _colors = State(initialValue: prefs.meterColors ?? .automatic)
         _transparency = State(initialValue: Double(prefs.transparency ?? 15))
-        _always = State(initialValue: prefs.alwaysShowControls ?? false)
+        _twelveHour = State(initialValue: prefs.twelveHour ?? false)
+        _updates = State(initialValue: prefs.checkOnStartup ?? true)
         _manual = State(initialValue: prefs.seconds == 0)
-        _interval = State(initialValue: String(prefs.seconds == 0 ? 60 : prefs.seconds))
+        _interval = State(initialValue: String(prefs.interval))
     }
 
     private func save() {
@@ -43,7 +45,9 @@ struct WidgetSettings: View {
         prefs.theme = theme
         prefs.meterColors = colors
         prefs.transparency = Int(transparency)
-        prefs.alwaysShowControls = always
+        prefs.twelveHour = twelveHour
+        prefs.checkOnStartup = updates
+        prefs.autoSeconds = Int(interval) ?? prefs.interval
         prefs.seconds = manual ? 0 : Int(interval) ?? 60
         model.prefs = prefs
         model.utility = nil
@@ -67,7 +71,10 @@ struct WidgetSettings: View {
                 Slider(value: $transparency, in: 0...60, step: 5) { Text("Background transparency") }
                 Text("\(Int(transparency))%").monospacedDigit().frame(width: 38)
             }
-            Toggle("Always show the banner and refresh controls", isOn: $always)
+            Picker("Clock", selection: $twelveHour) {
+                Text("24-hour").tag(false)
+                Text("12-hour").tag(true)
+            }.pickerStyle(.segmented)
             Divider()
             Text("Refresh").font(.headline)
             Picker("Refresh", selection: $manual) {
@@ -77,14 +84,16 @@ struct WidgetSettings: View {
             HStack {
                 TextField("Seconds", text: $interval).frame(width: 74)
                 Text("seconds (1–3,600)")
-            }.disabled(manual)
+            }
+            Divider()
+            Toggle("Check for updates on startup", isOn: $updates)
             Divider()
             HStack {
-                Button("Reset appearance") { theme = .light; colors = .automatic; transparency = 15; always = false }
+                Button("Reset appearance") { theme = .light; colors = .automatic; transparency = 15; twelveHour = false }
                 Spacer()
                 Button("Cancel") { model.utility = nil }.keyboardShortcut(.cancelAction)
                 Button("Save", action: save)
-                    .disabled(!manual && !(1...3600).contains(Int(interval) ?? 0)).keyboardShortcut(.defaultAction)
+                    .disabled(!(1...3600).contains(Int(interval) ?? 0)).keyboardShortcut(.defaultAction)
             }
         }.padding(22).frame(width: 436)
     }

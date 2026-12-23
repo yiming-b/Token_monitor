@@ -1,8 +1,15 @@
 import SwiftUI
 import Combine
 
+@MainActor func centerDialog(_ window: NSWindow) {
+    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+    let area = screen.visibleFrame
+    window.setFrameOrigin(NSPoint(x: floor(area.midX - window.frame.width / 2),
+                                  y: floor(area.midY - window.frame.height / 2)))
+}
+
 private final class UsagePanel: NSPanel {
-    var hover: ((Bool) -> Void)?
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     var refresh: (() -> Void)?
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command && event.charactersIgnoringModifiers == "r" {
@@ -10,12 +17,6 @@ private final class UsagePanel: NSPanel {
             return true
         }
         return super.performKeyEquivalent(with: event)
-    }
-    override func mouseEntered(with event: NSEvent) { hover?(true) }
-    override func mouseExited(with event: NSEvent) { hover?(false) }
-    override func orderOut(_ sender: Any?) {
-        super.orderOut(sender)
-        hover?(false)
     }
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { orderOut(sender) }
@@ -29,12 +30,10 @@ private final class UsagePanel: NSPanel {
     private var editor: NSWindow?
     private var item: NSStatusItem!
     private var subscriptions = Set<AnyCancellable>()
-    private var hideBanner: Task<Void, Never>?
     private var dismissPanel: Task<Void, Never>?
     private var menusOpen = 0
     private var preferredCorner: NSPoint?
     private let positionKey = "TokenMonitor.panelTopLeft"
-    private var positioning = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -70,9 +69,6 @@ private final class UsagePanel: NSPanel {
         panel.contentView = host
         panel.refresh = { [weak self] in self?.refresh() }
         if !testing {
-            host.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
-                                               owner: panel, userInfo: nil))
-            panel.hover = { [weak self] inside in self?.pointer(inside) }
             NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
                 .sink { [weak self] _ in
                     self?.menusOpen += 1
@@ -83,7 +79,6 @@ private final class UsagePanel: NSPanel {
                     guard let self else { return }
                     self.menusOpen = max(0, self.menusOpen - 1)
                     if self.menusOpen == 0 { self.scheduleDismissal() }
-                    if !self.panel.frame.contains(NSEvent.mouseLocation) { self.pointer(false) }
                 }.store(in: &subscriptions)
         }
         if !testing, let point = UserDefaults.standard.string(forKey: positionKey) {
@@ -91,13 +86,7 @@ private final class UsagePanel: NSPanel {
         }
         NotificationCenter.default.publisher(for: .monitorDragged, object: panel)
             .sink { [weak self] _ in self?.rememberPosition() }.store(in: &subscriptions)
-        NotificationCenter.default.publisher(for: NSWindow.didMoveNotification, object: panel)
-            .sink { [weak self] _ in
-                guard let self, !self.positioning, NSEvent.pressedMouseButtons & 1 != 0 else { return }
-                self.rememberPosition()
-            }.store(in: &subscriptions)
-        // Measure after SwiftUI has applied the new card heights to the host.
-        model.$bannerVisible.combineLatest(model.$listHeight, model.$warning, model.$maxListHeight)
+        model.$listHeight.combineLatest(model.$warning, model.$maxListHeight)
             .map { _ in () }.merge(with: model.$prefs.map { _ in () }, model.$readings.map { _ in () })
             .debounce(for: .milliseconds(30), scheduler: RunLoop.main)
             .sink { [weak self] _ in
@@ -116,6 +105,7 @@ private final class UsagePanel: NSPanel {
             Task { await testPanel() }
         } else {
             model.refresh(force: true)
+            model.checkUpdates(startup: true)
         }
     }
 
@@ -131,7 +121,7 @@ private final class UsagePanel: NSPanel {
     @objc private func click() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             let menu = NSMenu()
-            for (text, action) in [("Show Token Monitor", #selector(show)), ("Refresh now", #selector(refresh)), ("Reset panel position", #selector(resetPosition)), ("Quit Token Monitor", #selector(quit))] {
+            for (text, action) in [("Show Token Monitor", #selector(show)), ("Refresh now", #selector(refresh)), ("Reset location", #selector(resetPosition)), ("Quit Token Monitor", #selector(quit))] {
                 menu.addItem(withTitle: text, action: action, keyEquivalent: "").target = self
             }
             if let button = item.button {
@@ -148,7 +138,7 @@ private final class UsagePanel: NSPanel {
 
     @objc private func refresh() { model.refresh(force: true) }
     private func rememberPosition() {
-        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY + (model.controlsVisible ? 0 : (model.prefs.compact ? 34 : 48)))
+        let corner = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
         preferredCorner = corner
         if !testing { UserDefaults.standard.set(NSStringFromPoint(corner), forKey: positionKey) }
     }
@@ -160,8 +150,8 @@ private final class UsagePanel: NSPanel {
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func show() {
         NSApp.activate(ignoringOtherApps: true)
-        if let editor { editor.makeKeyAndOrderFront(nil); return }
         layout()
+        if let editor { editor.makeKeyAndOrderFront(nil); return }
         panel.makeKeyAndOrderFront(nil)
         scheduleDismissal()
     }
@@ -177,20 +167,6 @@ private final class UsagePanel: NSPanel {
                 self.scheduleDismissal()
             } else {
                 self.panel.orderOut(nil)
-            }
-        }
-    }
-
-    private func pointer(_ inside: Bool) {
-        hideBanner?.cancel()
-        if inside {
-            if !model.bannerVisible { model.bannerVisible = true }
-        } else {
-            hideBanner = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 220_000_000)
-                guard let self, !Task.isCancelled, self.menusOpen == 0,
-                      self.testing || !self.panel.isVisible || !self.panel.frame.contains(NSEvent.mouseLocation) else { return }
-                self.model.bannerVisible = false
             }
         }
     }
@@ -217,27 +193,16 @@ private final class UsagePanel: NSPanel {
         host.invalidateIntrinsicContentSize()
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
-        var area = screen.visibleFrame
-        var corner = NSPoint(x: floor(center - size.width/2), y: area.maxY - 5)
-        if let saved = preferredCorner, let display = NSScreen.screens.first(where: {
-            $0.frame.contains(NSPoint(x: saved.x + 8, y: saved.y - 8))
-        }) {
-            area = display.visibleFrame
-            corner = saved
-        }
-        let maxHeight = min(600, max(160, area.height - 110 - (model.warning != nil ? 55 : 0)))
+        // Only the automatic position follows the menu bar. A saved top-left
+        // point may intentionally be outside every display's visible frame.
+        let area = screen.visibleFrame
+        let maxHeight = min(600, max(160, area.height - 66 - (model.warning != nil ? 55 : 0)))
         if model.maxListHeight != maxHeight { model.maxListHeight = maxHeight }
-        let x = max(area.minX, min(corner.x, area.maxX - size.width))
-        // Leave room for the toolbar above the cards so hovering doesn't
-        // move a pencil or drag target out from under the pointer.
-        let inset: CGFloat = model.controlsVisible ? 0 : (model.prefs.compact ? 34 : 48)
-        let footerSpace: CGFloat = model.controlsVisible ? 0 : (model.prefs.compact ? 32 : 42)
-        let y = max(area.minY + footerSpace, min(corner.y, area.maxY) - inset - size.height)
-        positioning = true
-        defer { positioning = false }
-        panel.setFrame(NSRect(x: x, y: y,
-                              width: size.width, height: size.height), display: true)
+        let x = max(area.minX, min(floor(center - size.width/2), area.maxX - size.width))
+        let corner = preferredCorner ?? NSPoint(x: x, y: area.maxY - 5)
+        panel.setFrame(NSRect(x: corner.x, y: corner.y - size.height, width: size.width, height: size.height), display: true)
         panel.level = model.prefs.pinned ? .floating : .normal
+        editor?.level = panel.level
     }
 
     private func openUtility(_ tool: UtilityPanel?) {
@@ -250,9 +215,11 @@ private final class UsagePanel: NSPanel {
         window.title = tool.rawValue
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.center()
+        centerDialog(window)
+        dismissPanel?.cancel()
         editor = window
-        panel.orderOut(nil)
+        window.level = panel.level
+        panel.ignoresMouseEvents = true
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -261,6 +228,7 @@ private final class UsagePanel: NSPanel {
             if let editor {
                 editor.orderOut(nil)
                 self.editor = nil
+                panel.ignoresMouseEvents = false
                 show()
             }
             return
@@ -272,9 +240,11 @@ private final class UsagePanel: NSPanel {
         window.title = "Token Monitor"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.center()
+        centerDialog(window)
+        dismissPanel?.cancel()
         editor = window
-        panel.orderOut(nil)
+        window.level = panel.level
+        panel.ignoresMouseEvents = true
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -321,22 +291,17 @@ private final class UsagePanel: NSPanel {
             model.prefs.accounts = (0..<count).map { _ in Account() }
             try? await Task.sleep(nanoseconds: 200_000_000)
             print("Accounts \(count) panel \(panel.frame.size)")
-            precondition(panel.isVisible && panel.frame.width == CGFloat(122 * columns + 22))
-            precondition(panel.frame.height == CGFloat(122 * rows + 16))
+            precondition(panel.isVisible && panel.frame.width == max(252, CGFloat(122 * columns + 22)))
+            precondition(panel.frame.height == CGFloat(122 * rows + 48))
         }
-        let idle = panel.frame
-        pointer(true)
-        try? await Task.sleep(nanoseconds: 250_000_000)
-        precondition(panel.frame.height == idle.height + 66 && abs(panel.frame.minY + 32 - idle.minY) < 1)
-        print("PASS hover reveals both bars without shifting cards")
+        print("PASS persistent toolbar and no footer")
         let area = panel.screen!.visibleFrame
-        let corner = NSPoint(x: area.minX + 60, y: area.maxY - 80)
+        let corner = NSPoint(x: area.minX - 100, y: area.maxY - 80)
         panel.setFrameTopLeftPoint(corner)
         NotificationCenter.default.post(name: .monitorDragged, object: panel)
-        pointer(false)
+        model.prefs.compact = false
         try? await Task.sleep(nanoseconds: 450_000_000)
-        precondition(!model.bannerVisible)
-        precondition(abs(panel.frame.minX - corner.x) < 1 && abs(panel.frame.maxY + 34 - corner.y) < 1)
+        precondition(abs(panel.frame.minX - corner.x) < 1 && abs(panel.frame.maxY - corner.y) < 1)
         panel.orderOut(nil)
         show()
         precondition(abs(panel.frame.minX - corner.x) < 1)
@@ -344,32 +309,33 @@ private final class UsagePanel: NSPanel {
         precondition(preferredCorner == nil)
         print("PASS moved panel survives reflow and reopening, reset position")
         model.prefs.compact = false
-        model.bannerVisible = true
         let id = model.prefs.accounts[0].id
         model.readings[id] = Reading(windows: [Quota(minutes: 300, remaining: 60, reset: nil)],
                                      email: "a-long-email-address-for-a-multi-line-test-account@example.com",
                                      error: String(repeating: "A long message with troubleshooting instructions. ", count: 5))
         try? await Task.sleep(nanoseconds: 450_000_000)
         print("Wrapped list \(model.listHeight), host \(host.fittingSize), frame \(panel.frame.size)")
-        precondition(model.listHeight > 348 && panel.frame.height >= min(model.listHeight, model.maxListHeight) + 89)
+        precondition(model.listHeight > 348 && panel.frame.height >= min(model.listHeight, model.maxListHeight) + 37)
         print("PASS wrapped messages increase the height of the panel")
         model.editing = Account()
         try? await Task.sleep(nanoseconds: 300_000_000)
-        precondition(editor?.isVisible == true && !panel.isVisible)
+        precondition(editor?.isVisible == true && panel.isVisible)
         model.editing = nil
         try? await Task.sleep(nanoseconds: 300_000_000)
         precondition(panel.isVisible)
         for tool in [UtilityPanel.settings, .feedback] {
             model.utility = tool
             try? await Task.sleep(nanoseconds: 300_000_000)
-            precondition(editor?.isVisible == true && editor?.title == tool.rawValue)
+            precondition(editor?.isVisible == true && editor?.title == tool.rawValue && panel.isVisible)
+            if let frame = editor?.frame, let area = editor?.screen?.visibleFrame {
+                precondition(abs(frame.midX - area.midX) < 2 && abs(frame.midY - area.midY) < 2)
+            }
             editor?.close()
             try? await Task.sleep(nanoseconds: 300_000_000)
             precondition(model.utility == nil && panel.isVisible)
         }
         print("PASS settings and feedback windows return to the widget")
-        model.prefs.togglePin()
-        model.prefs.toggleNinja()
+        model.prefs.cycleWindowMode()
         precondition(!model.prefs.pinned && model.prefs.ninja == true)
         try? await Task.sleep(nanoseconds: 1_200_000_000)
         panel.orderOut(nil)
@@ -379,7 +345,7 @@ private final class UsagePanel: NSPanel {
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         precondition(!panel.isVisible)
         show()
-        model.prefs.togglePin()
+        model.prefs.cycleWindowMode()
         precondition(model.prefs.ninja == false && model.prefs.pinned)
         try? await Task.sleep(nanoseconds: 3_300_000_000)
         precondition(panel.isVisible)
