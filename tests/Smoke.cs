@@ -218,7 +218,8 @@ static class Smoke
         window.UpdateLayout();
         if (window.ActualWidth != 404 || Math.Abs(window.Left + window.ActualWidth - rightEdge) > 1)
             throw new Exception("Tray expansion lost its monitor's right edge");
-        Click(window, "Hide panel");
+        if (Find<Button>(window).Any(b => Equals(b.ToolTip, "Hide panel"))) throw new Exception("Unexpected close button");
+        tray.PrimaryClick();
         if (quit || window.IsVisible) throw new Exception("Close should only hide the panel");
         tray.Show();
         Click(window, "Window mode");

@@ -94,8 +94,7 @@ sealed partial class Editor : Window
             try
             {
                 var file = await release.DownloadAsync(stop.Token);
-                if (stop.IsCancellationRequested) WindowsRelease.Cleanup(file);
-                else package = file;
+                if (!stop.IsCancellationRequested) package = file;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             catch (Exception ex) { failure = ex; }

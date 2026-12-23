@@ -6,6 +6,8 @@ public partial class App : Application
 {
     EventWaitHandle? open;
     RegisteredWaitHandle? listener;
+    EventWaitHandle? installExit;
+    RegisteredWaitHandle? installListener;
     Tray? tray;
     internal bool ResourcesOnly { get; init; }
 
@@ -41,6 +43,10 @@ public partial class App : Application
         var panel = new MonitorWindow(settings, Settings.FileName);
         MainWindow = panel;
         tray = new Tray(panel, Shutdown);
+        installExit = new EventWaitHandle(false, EventResetMode.AutoReset,
+            @"Local\TokenMonitor.InstallExit." + Environment.ProcessId);
+        installListener = ThreadPool.RegisterWaitForSingleObject(installExit, (_, _) =>
+            Dispatcher.BeginInvoke(() => { panel.TrayMode = false; Shutdown(); }), null, Timeout.Infinite, true);
         listener = ThreadPool.RegisterWaitForSingleObject(open, (_, _) =>
             Dispatcher.BeginInvoke(() => tray?.Show()), null, Timeout.Infinite, false);
         panel.StartTracking();
@@ -50,6 +56,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         listener?.Unregister(null);
+        installListener?.Unregister(null);
+        installExit?.Dispose();
         tray?.Dispose();
         open?.Dispose();
         base.OnExit(e);

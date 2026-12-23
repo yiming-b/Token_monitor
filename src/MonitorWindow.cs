@@ -109,7 +109,7 @@ sealed partial class MonitorWindow : Window
         IsVisibleChanged += (_, _) => ScheduleNinja();
         IsEnabledChanged += (_, _) => ScheduleNinja();
         UpdateWindowMode();
-        actions = Row(refreshMode, view, windowMode, Icon("\uE8BB", "Hide panel", Hide, Ink));
+        actions = Row(refreshMode, view, windowMode);
         stamp.Margin = new Thickness(5, 0, 0, 0);
         var title = Row(menuButton, label, stamp);
         header = Box(Pair(title, actions), "#00000000", 0, new Thickness());

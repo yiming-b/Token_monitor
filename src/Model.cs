@@ -83,7 +83,7 @@ record LoginInfo(string? Login, string? Tier)
 record Settings
 {
     public List<Account> Accounts { get; set; } = [new(Source.Codex, "ChatGPT_1")];
-    public int? Seconds { get; set; } = 60;
+    public int? Seconds { get; set; }
     public bool Pinned { get; set; }
     public bool Ninja { get; set; }
     public bool Compact { get; set; }

@@ -1,0 +1,50 @@
+name: Windows installer test
+on:
+  push:
+    branches: ['preview/installer-review']
+    paths: ['tools/Installer.wxs', 'tools/Package-Windows.ps1', 'tools/CloseInstalledMonitor.cs', 'src/**', '.github/workflows/windows-installer.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build a preview without publishing
+        shell: pwsh
+        run: |
+          dotnet tool install wix --version 4.0.6 --tool-path "$env:RUNNER_TEMP\wix"
+          if ($LASTEXITCODE) { throw "WiX installation failed" }
+          ./tools/Package-Windows.ps1 -Preview -Wix "$env:RUNNER_TEMP\wix\wix.exe"
+      - name: Replace an older running copy on a disposable Windows runner
+        if: runner.environment == 'github-hosted'
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path $env:LOCALAPPDATA 'TokenMonitor\TokenMonitor.exe'
+          if (Test-Path -LiteralPath $exe) { throw 'Expected a clean runner' }
+          $old = Join-Path $env:RUNNER_TEMP 'old.msi'
+          Invoke-WebRequest 'https://github.com/yiming-b/Token_monitor/releases/download/v1.0.1/TokenMonitor-1.0.1-windows-x64.msi' -OutFile $old
+          if ((Get-FileHash $old).Hash -ne '3ECA706AC092FB148DDB7E7DE75F5E443AAD4B2C5878E552EE894AC9A75C824B') { throw 'Unexpected baseline package' }
+          function Invoke-TestInstallation($path, $ui) {
+            $log = Join-Path $env:RUNNER_TEMP 'install.log'
+            $p = Start-Process msiexec.exe -ArgumentList @('/i', ('"' + $path + '"'), $ui, '/norestart', '/l*v', ('"' + $log + '"')) -WindowStyle Hidden -PassThru
+            if (!$p.WaitForExit(90000) -or $p.ExitCode) {
+              Select-String -Path $log -Pattern 'Action start|returned actual error code|Return value 3' | Select-Object -Last 20
+              throw "Install failed ($($p.ExitCode))"
+            }
+          }
+          Invoke-TestInstallation $old '/qn'
+          $running = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+          Start-Sleep -Seconds 3
+          if ($running.HasExited) { throw 'Baseline did not stay open' }
+          Invoke-TestInstallation (Resolve-Path 'out/review/TokenMonitor-preview-windows-x64.msi').Path '/qb!'
+          Start-Sleep -Seconds 3
+          $after = @(Get-Process TokenMonitor -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+          if (!$running.HasExited -or $after.Count -ne 1) { throw "Expected one replacement process, found $($after.Count)" }
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash 'out/win/TokenMonitor.exe').Hash) { throw 'Incorrect installed executable' }
+          Write-Output "PASS old PID $($running.Id) replaced by PID $($after[0].Id)"

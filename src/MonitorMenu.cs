@@ -103,19 +103,25 @@ sealed partial class MonitorWindow
                 return;
             }
             if (MessageBox.Show($"Token Monitor {latest.Number} is available. You have {WindowsRelease.Current}.\n\n" +
-                "Download and verify the unsigned installer from GitHub? Token Monitor will quit, open Windows Installer, and reopen when it closes.",
+                "Save the verified package in Downloads and open Windows Installer? Installation closes the running copy and starts the new version.",
                 Title, MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
             installing = true;
             var package = new Editor(this, "Update Token Monitor").DownloadUpdate(latest);
             if (package == null) return;
-            try { await latest.HandOffAsync(package); }
-            catch { WindowsRelease.Cleanup(package); throw; }
-            ExitRequested?.Invoke();
+            try
+            {
+                using var installer = Process.Start(new ProcessStartInfo(package) { UseShellExecute = true, Verb = "open" });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"The installer was saved but could not be opened.\n\n{package}\n\n{ex.Message}",
+                    Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            }
         }
         catch (Exception)
         {
             if (closed || (startup && !installing)) return;
-            var message = installing ? "Couldn’t prepare the verified installer." : "Couldn’t check for updates.";
+            var message = installing ? "Couldn’t download or verify the package in Downloads." : "Couldn’t check for updates.";
             if (MessageBox.Show(message + " Open GitHub Releases in your browser?",
                 Title, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                 OpenLink(WindowsRelease.Page, WindowsRelease.Page);

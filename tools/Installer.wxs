@@ -5,6 +5,32 @@
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="Monitor.ico" SourceFile="src\TokenMonitor.ico" />
     <Property Id="ARPPRODUCTICON" Value="Monitor.ico" />
+    <Binary Id="CloseInstalledMonitor" SourceFile="out\win\CloseInstalledMonitor.exe" />
+    <CustomAction Id="CloseOldMonitor" BinaryRef="CloseInstalledMonitor" ExeCommand="" Return="check" />
+    <CustomAction Id="StartNewMonitor" FileRef="AppExe" ExeCommand="" Return="asyncNoWait" />
+    <UI>
+      <TextStyle Id="Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="Title" FaceName="Segoe UI" Size="13" Bold="yes" />
+      <Dialog Id="ConfirmInstall" Width="320" Height="145" Title="Token Monitor">
+        <Control Id="Heading" Type="Text" X="16" Y="14" Width="288" Height="22" Text="{\Title}Install Token Monitor [ProductVersion]?" />
+        <Control Id="Explanation" Type="Text" X="16" Y="44" Width="282" Height="50"
+                 Text="Setup will close any running copy of Token Monitor installed for this user. Save your changes first. The app will start in the system tray when installation finishes." />
+        <Control Id="Install" Type="PushButton" X="151" Y="108" Width="72" Height="20" Default="yes" Text="Install">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="231" Y="108" Width="72" Height="20" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit" />
+        </Control>
+      </Dialog>
+    </UI>
+    <Property Id="DefaultUIFont" Value="Normal" />
+    <InstallUISequence>
+      <Show Dialog="ConfirmInstall" Before="ExecuteAction" Condition="NOT Installed AND NOT REMOVE" />
+    </InstallUISequence>
+    <InstallExecuteSequence>
+      <Custom Action="CloseOldMonitor" Before="InstallValidate" Condition="NOT Installed AND NOT REMOVE" />
+      <Custom Action="StartNewMonitor" After="InstallFinalize" Condition="NOT Installed AND NOT REMOVE AND UILevel &gt;= 3" />
+    </InstallExecuteSequence>
     <StandardDirectory Id="DesktopFolder" />
     <StandardDirectory Id="ProgramMenuFolder" />
     <StandardDirectory Id="LocalAppDataFolder">

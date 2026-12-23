@@ -33,13 +33,14 @@ static class Tests
             Console.WriteLine($"GitHub returned {latest.Number} at {latest.Installer}");
             if (args.Contains("--download-test"))
             {
-                var file = latest.DownloadAsync(default).GetAwaiter().GetResult();
+                var folder = Directory.CreateTempSubdirectory("TokenMonitor-Test-");
+                var file = latest.DownloadAsync(default, folder.FullName).GetAwaiter().GetResult();
                 try
                 {
                     Check(File.ReadAllText(file + ":Zone.Identifier").Contains("ZoneId=3"),
                         "verified live package retains Internet origin");
                 }
-                finally { WindowsRelease.Cleanup(file); }
+                finally { File.Delete(file); folder.Delete(); }
                 Check(!File.Exists(file), "download test removed its temporary package without installing");
             }
             return;
@@ -77,6 +78,7 @@ static class Tests
             sample.Accounts[0] = sample.Accounts[0] with { Name = "Research" };
             var config = Path.Combine(path, "monitor.json");
             File.WriteAllText(config, """{"Theme":"Forest","Accounts":[]}""");
+            Check(new Settings() is { Seconds: null, Ninja: false, Compact: false, Pinned: false }, "manual, detailed, normal defaults");
             var previous = Settings.Load(config);
             var afternoon = new DateTime(2026, 1, 1, 13, 4, 39);
             Check(previous.Time(afternoon) == "13:04" && (previous with { TwelveHour = true }).Time(afternoon) == "01:04 PM", "minute-only toolbar clocks");
@@ -294,29 +296,19 @@ static class Tests
             try { bad.StageAsync("wrong"u8.ToArray(), default).GetAwaiter().GetResult(); throw new Exception("Accepted invalid digest"); }
             catch (InvalidDataException) { Check(true, "reject mismatched or missing installer digest"); }
         }
-        foreach (int result in new[] { 0, 1602 })
+        Check(Path.IsPathFullyQualified(WindowsRelease.Downloads()), "resolve Windows Downloads location");
+        var folder = Directory.CreateTempSubdirectory("TokenMonitor-Test-");
+        try
         {
-            var staged = release.StageAsync("abc"u8.ToArray(), default).GetAwaiter().GetResult();
-            var name = @"Local\TokenMonitorTest-" + Guid.NewGuid().ToString("N");
-            using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, name);
-            var info = release.SupervisorStart(staged, name);
-            info.Environment.Remove("TM_APP");
-            // Keep the production verification and cleanup, substitute only the
-            // parent wait and installer. Never open a package during a test.
-            var dryRun = WindowsRelease.Supervisor
-                .Replace("$parent.WaitForExit(30000)", "$true")
-                .Replace("Start-Process -FilePath $package -Verb Open -PassThru",
-                    $"Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile -Command exit {result}' -PassThru")
-                .Replace("Add-Type -AssemblyName System.Windows.Forms", "throw")
-                .Replace("$installer.WaitForExit()", $"$installer.WaitForExit(); if ($installer.ExitCode -ne {result}) {{ throw 'Unexpected installer result' }}");
-            if (dryRun.Contains("-Verb Open") || dryRun.Contains("$parent.WaitForExit")) throw new Exception("Unexpected supervisor");
-            info.ArgumentList[^1] = dryRun;
-            info.RedirectStandardError = true;
-            using var helper = System.Diagnostics.Process.Start(info)!;
-            if (!helper.WaitForExit(15000) || helper.ExitCode != 0) throw new Exception("Supervisor failed " +
-                (helper.HasExited ? helper.StandardError.ReadToEnd() : "timeout"));
-            Check(ready.WaitOne(0) && !Directory.Exists(Path.GetDirectoryName(staged)), $"verified helper cleanup after exit {result}");
+            var first = release.StageAsync("abc"u8.ToArray(), default, folder.FullName).GetAwaiter().GetResult();
+            var second = release.StageAsync("abc"u8.ToArray(), default, folder.FullName).GetAwaiter().GetResult();
+            Check(first != second && File.ReadAllText(first) == "abc" && File.ReadAllText(second) == "abc"
+                && folder.GetFiles().Length == 2 && second.EndsWith(" (1).msi"), "verified downloads retained without overwriting");
+            try { release.StageAsync("abc"u8.ToArray(), new CancellationToken(true), folder.FullName).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { }
+            Check(folder.GetFiles().Length == 2, "cancel leaves completed installers alone");
         }
+        finally { folder.Delete(true); }
     }
 
     static Usage TestClaudeUsage()
