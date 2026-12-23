@@ -140,8 +140,6 @@ struct Dashboard: View {
                     else { Image(systemName: model.prefs.pinned ? "pin.fill" : "rectangle") }
                 }.frame(width: 22, height: 24)
             }.help(modeHint).accessibilityLabel(modeHint)
-            Button { NSApp.keyWindow?.orderOut(nil) } label: { Image(systemName: "xmark").frame(width: 22, height: 24) }
-                .help("Hide panel")
         }
         .buttonStyle(.plain).foregroundColor(theme[0]).font(.system(size: narrow ? 12 : 14, weight: .medium))
         .padding(.horizontal, narrow ? 9 : 14)

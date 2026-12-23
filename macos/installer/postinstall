@@ -1,0 +1,8 @@
+#!/bin/sh
+# Installer runs as root. Start the installed app only in the GUI user's session.
+set -eu
+[ "$3" = "/" ] || exit 0
+uid=$(/usr/bin/stat -f '%u' /dev/console)
+[ "$uid" -ge 501 ] || exit 0
+/bin/launchctl asuser "$uid" /usr/bin/sudo -u "#$uid" /usr/bin/open -g "/Applications/Token Monitor.app" ||
+    echo "Open Token Monitor from Applications to finish setup." >&2

@@ -45,7 +45,7 @@ struct Preferences: Codable {
         clock.dateFormat = twelveHour == true ? "hh:mm a" : "HH:mm"
         return clock.string(from: date)
     }
-    var seconds = 60 // zero for manual
+    var seconds = 0 // manual until the user chooses an automatic interval
     // Optional for preferences written before 0.11.
     var meterColors: MeterColors?
     var transparency: Int?

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Only stop the GUI user's copy at the exact path this package replaces.
+set -eu
+[ "$3" = "/" ] || exit 0
+binary="/Applications/Token Monitor.app/Contents/MacOS/TokenMonitor"
+[ -f "$binary" ] || exit 0
+uid=$(/usr/bin/stat -f '%u' /dev/console)
+[ "$uid" -ge 501 ] || exit 0
+
+running() {
+    /usr/sbin/lsof -n -P -t -a -u "$uid" -d txt "$binary" 2>/dev/null || true
+}
+
+for pid in $(running); do
+    /bin/kill -TERM "$pid" 2>/dev/null || true
+done
+for delay in 1 2 3; do
+    [ -n "$(running)" ] || exit 0
+    /bin/sleep 1
+done
+# Re-check ownership and executable before forcing an unresponsive copy out.
+for pid in $(running); do
+    /bin/kill -KILL "$pid" 2>/dev/null || true
+done
+/bin/sleep 0.3
+[ -z "$(running)" ] || exit 1

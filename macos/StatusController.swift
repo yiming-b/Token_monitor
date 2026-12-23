@@ -38,20 +38,9 @@ private final class UsagePanel: NSPanel {
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let button = item.button!
-        let icon = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { _ in
-            NSColor.black.set()
-            let screen = NSBezierPath(roundedRect: NSRect(x: 1, y: 4, width: 18, height: 13), xRadius: 2, yRadius: 2)
-            screen.lineWidth = 1.6
-            screen.stroke()
-            NSBezierPath(rect: NSRect(x: 9, y: 1, width: 2, height: 3)).fill()
-            NSBezierPath(rect: NSRect(x: 5, y: 0, width: 10, height: 1.5)).fill()
-            let coin = NSBezierPath(ovalIn: NSRect(x: 5.5, y: 6, width: 9, height: 9))
-            coin.appendRect(NSRect(x: 7.5, y: 12, width: 5, height: 1.2))
-            coin.appendRect(NSRect(x: 9.25, y: 8, width: 1.5, height: 4))
-            coin.windingRule = .evenOdd
-            coin.fill()
-            return true
-        }
+        let icon = Bundle.main.url(forResource: "monitor", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+            ?? NSImage(size: NSSize(width: 20, height: 20))
+        icon.size = NSSize(width: 20, height: 20)
         icon.isTemplate = true
         button.image = icon
         button.toolTip = "Token Monitor"

@@ -29,6 +29,29 @@ jobs:
       - name: Extract, verify and test the packaged app
         run: bash macos/package.sh --test-only
         timeout-minutes: 3
+      - name: Test install and replacement in a disposable Mac session
+        if: runner.environment == 'github-hosted'
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          test ! -e "/Applications/Token Monitor.app"
+          pkg="out/TokenMonitor-$(cat VERSION)-macos-universal.pkg"
+          previous=""
+          for pass in first replacement; do
+            sudo /usr/sbin/installer -pkg "$pkg" -target /
+            current=""
+            for attempt in {1..25}; do
+              current="$(pgrep -u "$(id -u)" -x TokenMonitor || true)"
+              if [[ -n "$current" && "$current" != "$previous" ]]; then break; fi
+              sleep 1
+            done
+            test -n "$current" && test "$current" != "$previous" || exit 1
+            test "$(echo "$current" | wc -l)" -eq 1
+            sleep 1
+            kill -0 "$current"
+            echo "PASS $pass installation started Token Monitor as the logged-in user (PID $current)"
+            previous="$current"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: macos-universal

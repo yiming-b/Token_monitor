@@ -27,6 +27,7 @@ struct Launcher {
 @MainActor func testViews() throws {
     _ = NSApplication.shared
     let model = Monitor(preview: true)
+    precondition(model.prefs.seconds == 0 && !model.prefs.compact && !model.prefs.pinned && model.prefs.ninja != true)
     precondition(!Source.addable.contains(.gemini) && Source.gemini.isFile)
     let oldPrefs = try JSONDecoder().decode(Preferences.self, from: Data(#"{"accounts":[],"theme":"Light","compact":false,"pinned":false,"seconds":60}"#.utf8))
     precondition(oldPrefs.backgroundOpacity == 0.85 && oldPrefs.checkOnStartup != false && oldPrefs.twelveHour != true)

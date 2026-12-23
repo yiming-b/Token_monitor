@@ -13,8 +13,7 @@ mkdir -p "$res" "$(dirname "$bin")"
 cp src/Assets/* "$res/"
 sed "s/VERSION_NUMBER/$version/g" macos/Info.plist > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
-# The Windows icon contains a single PNG after the ICO header.
-dd if=src/TokenMonitor.ico of=out/logo.png bs=1 skip=22 2>/dev/null
+cp src/Assets/monitor.png out/logo.png
 mkdir -p out/Monitor.iconset
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" out/logo.png --out "out/Monitor.iconset/icon_${size}x$size.png" >/dev/null
@@ -30,7 +29,13 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 pkgbuild --analyze --root out/stage out/components.plist
 plutil -replace 0.BundleIsRelocatable -bool NO out/components.plist
-pkgbuild --root out/stage --component-plist out/components.plist --identifier com.yiming-b.TokenMonitor --version "$version" --install-location /Applications "$pkg"
+# Prepare executable scripts locally, including on checkouts made on Windows.
+mkdir -p out/package-scripts
+for script in preinstall postinstall; do
+  /bin/sh -n "macos/installer/$script"
+  /usr/bin/install -m 755 "macos/installer/$script" "out/package-scripts/$script"
+done
+pkgbuild --root out/stage --scripts out/package-scripts --component-plist out/components.plist --identifier com.yiming-b.TokenMonitor --version "$version" --install-location /Applications "$pkg"
 }
 
 case "${1:-}" in
@@ -43,6 +48,10 @@ esac
 tmp=$(mktemp -d)
 pkgutil --expand-full "$pkg" "$tmp/check"
 installed="$tmp/check/Payload/Token Monitor.app"
+for script in preinstall postinstall; do
+  test -x "$tmp/check/Scripts/$script"
+  cmp "macos/installer/$script" "$tmp/check/Scripts/$script"
+done
 codesign --verify --deep --strict "$installed"
 for key in CFBundleShortVersionString CFBundleVersion; do
   test "$(plutil -extract "$key" raw "$installed/Contents/Info.plist")" = "$version"

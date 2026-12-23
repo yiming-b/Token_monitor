@@ -40,17 +40,26 @@ struct MacRelease {
         return try latest(data)
     }
 
-    func stage(_ data: Data) throws -> URL {
+    func stage(_ data: Data, in directory: URL? = nil) throws -> URL {
         let checksum = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard !data.isEmpty, digest == "sha256:" + checksum else {
             throw Problem("The Mac installer did not match the GitHub release.")
         }
-        let folder = fm.temporaryDirectory.appendingPathComponent("TokenMonitor-" + UUID().uuidString)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        let file = folder.appendingPathComponent(installer.lastPathComponent)
-        do { try data.write(to: file, options: .atomic) }
-        catch { try? fm.removeItem(at: folder); throw error }
-        return file
+        guard let folder = directory ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask).first else {
+            throw Problem("Downloads is unavailable.")
+        }
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Keep previous downloads, including copies with the same version.
+        let base = installer.deletingPathExtension().lastPathComponent
+        for index in 0...999 {
+            let suffix = index == 0 ? "" : " (\(index))"
+            let file = folder.appendingPathComponent(base + suffix + ".pkg")
+            do {
+                try data.write(to: file, options: .withoutOverwriting)
+                return file
+            } catch CocoaError.fileWriteFileExists { continue }
+        }
+        throw Problem("Choose another download location or clear older copies.")
     }
 
     func download() async throws -> URL {
@@ -64,31 +73,6 @@ struct MacRelease {
         return try stage(data)
     }
 
-    // Keep the installer alive after this process quits. Paths are positional
-    // arguments, never shell source. Wait for a separate Installer instance.
-    static let finishUpdate = #"""
-    while /bin/kill -0 "$4" 2>/dev/null; do /bin/sleep 0.2; done
-    /usr/bin/open -n -W -b com.apple.installer "$1"
-    /bin/rm -f -- "$1"
-    /bin/rmdir "$2"
-    /usr/bin/open "$3"
-    """#
-
-    static func handOff(_ file: URL) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", finishUpdate, "TokenMonitor", file.path,
-                             file.deletingLastPathComponent().path, Bundle.main.bundleURL.path,
-                             String(ProcessInfo.processInfo.processIdentifier)]
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() }
-        catch {
-            try? fm.removeItem(at: file)
-            try? fm.removeItem(at: file.deletingLastPathComponent())
-            throw error
-        }
-    }
-
     @MainActor static func present(startup: Bool = false) async {
         let alert = NSAlert()
         var installing = false
@@ -100,14 +84,19 @@ struct MacRelease {
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 alert.messageText = "Token Monitor \(release.number) is available"
-                alert.informativeText = "Download and verify the unsigned package from GitHub? Token Monitor will quit, open Installer, and reopen when Installer closes."
+                alert.informativeText = "Save the verified package in Downloads and open Installer? Installation closes the running copy and starts the new version."
                 alert.addButton(withTitle: "Download and install")
                 alert.addButton(withTitle: "Cancel")
                 guard presentCentered(alert) == .alertFirstButtonReturn else { return }
                 installing = true
                 let file = try await release.download()
-                try handOff(file)
-                NSApp.terminate(nil)
+                if !NSWorkspace.shared.open(file) {
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                    let notice = NSAlert()
+                    notice.messageText = "Installer couldn’t open the package"
+                    notice.informativeText = "The download was saved. You can open it from Finder.\n\n" + file.path
+                    presentCentered(notice)
+                }
             } else {
                 if startup { return }
                 alert.messageText = "You’re up to date"
@@ -153,20 +142,13 @@ func testMacUpdates() throws {
     let result = try MacRelease.latest(Data(fixture.utf8))
     precondition(result.number == "0.10.0" && result.installer.absoluteString == "https://github.com/yiming-b/Token_monitor/releases/download/v0.10.0/TokenMonitor-0.10.0-macos-universal.pkg")
     precondition((try? MacRelease.latest(Data("[]".utf8))) == nil)
-    precondition((try? result.stage(Data("wrong".utf8))) == nil)
-    let file = try result.stage(Data("abc".utf8))
-    let folder = file.deletingLastPathComponent()
-    precondition(fm.fileExists(atPath: file.path))
-    // Simulate canceling Installer. Never open a real package from tests.
-    let cleanup = Process()
-    cleanup.executableURL = URL(fileURLWithPath: "/bin/sh")
-    cleanup.arguments = ["-c", MacRelease.finishUpdate
-        .replacingOccurrences(of: "/usr/bin/open -n -W -b com.apple.installer", with: "/usr/bin/false")
-        .replacingOccurrences(of: "/usr/bin/open", with: "/usr/bin/true"),
-        "TokenMonitor", file.path, folder.path, "unused", "99999999"]
-    try cleanup.run()
-    cleanup.waitUntilExit()
-    precondition(cleanup.terminationStatus == 0 && !fm.fileExists(atPath: folder.path))
-    print("PASS Mac package digest, staging and cleanup after cancellation")
+    let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: folder) }
+    precondition((try? result.stage(Data("wrong".utf8), in: folder)) == nil)
+    let file = try result.stage(Data("abc".utf8), in: folder)
+    let second = try result.stage(Data("abc".utf8), in: folder)
+    let contents = try Data(contentsOf: file)
+    precondition(file != second && contents == Data("abc".utf8) && fm.fileExists(atPath: second.path))
+    print("PASS Mac download digest, retention and duplicate file handling")
     print("PASS stable Mac update selection and installer URL")
 }
